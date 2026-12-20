@@ -259,9 +259,12 @@ class MainActivity : Activity() {
             setTextColor(muted)
             setPadding(0, dp(6), 0, dp(10))
         })
-        host = input("عنوان الراوتر", "http://192.168.1.1")
-        username = input("اسم المستخدم", "admin")
-        password = input("كلمة المرور", "", true)
+        val savedHost = if (::host.isInitialized) host.text.toString() else "http://192.168.1.1"
+        val savedUsername = if (::username.isInitialized) username.text.toString() else "admin"
+        val savedPassword = if (::password.isInitialized) password.text.toString() else ""
+        host = input("عنوان الراوتر", savedHost)
+        username = input("اسم المستخدم", savedUsername)
+        password = input("كلمة المرور", savedPassword, true)
         settings.addView(host)
         settings.addView(username)
         settings.addView(password)
