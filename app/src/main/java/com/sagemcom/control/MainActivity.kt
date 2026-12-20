@@ -66,7 +66,7 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(18), dp(8), dp(14))
         }
         sidebar.addView(TextView(this).apply {
-            text = "S\\n"
+            text = "S\n"
             textSize = 27f
             gravity = Gravity.CENTER
             setTypeface(null, Typeface.BOLD)
@@ -263,7 +263,7 @@ class MainActivity : Activity() {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val (code, body) = get("/api/v1/authenticated")
-                    "فحص المصادقة\\nHTTP " + code + "\\n" + body
+                    "فحص المصادقة\nHTTP " + code + "\n" + body
                 }.getOrElse { "تعذر الاتصال: " + it.message }
             }
             statusTextSafe(result)
@@ -290,13 +290,13 @@ class MainActivity : Activity() {
                 )
                 buildString {
                     paths.forEach { path ->
-                        append("\\n--- ").append(path).append(" ---\\n")
+                        append("\n--- ").append(path).append(" ---\n")
                         try {
                             val (code, body) = get(path)
-                            append("HTTP ").append(code).append("\\n")
-                            append(body.take(2500)).append("\\n")
+                            append("HTTP ").append(code).append("\n")
+                            append(body.take(2500)).append("\n")
                         } catch (error: Exception) {
-                            append("خطأ: ").append(error.message).append("\\n")
+                            append("خطأ: ").append(error.message).append("\n")
                         }
                     }
                 }
