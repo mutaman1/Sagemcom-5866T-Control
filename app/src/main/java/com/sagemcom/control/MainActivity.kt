@@ -482,40 +482,6 @@ class MainActivity : Activity() {
 
         content.addView(infoCard("الحماية اللاسلكية", "الخيارات المطلوبة: WPA2 / WPA3، إخفاء اسم الشبكة، عزل العملاء، وجدولة Wi-Fi. لن نعرضها كإعدادات قابلة للحفظ قبل التحقق من دعم الراوتر لها."))
     }
-        val c = card()
-        c.addView(sectionTitle("شبكة Wi-Fi"))
-        c.addView(TextView(this).apply {
-            text = "إدارة شبكتي 2.4GHz و5GHz وشبكة الضيوف."
-            textSize = 13f
-            setTextColor(muted)
-            setPadding(0, dp(6), 0, dp(10))
-        })
-        c.addView(TextView(this).apply {
-            text = "اسم الشبكة (SSID)"
-            textSize = 12f
-            setTextColor(muted)
-        })
-        c.addView(input("اسم شبكة Wi-Fi", ""))
-        c.addView(TextView(this).apply {
-            text = "كلمة مرور Wi-Fi"
-            textSize = 12f
-            setTextColor(muted)
-            setPadding(0, dp(8), 0, 0)
-        })
-        c.addView(input("كلمة مرور الشبكة", "", true))
-        c.addView(TextView(this).apply {
-            text = "نطاق 2.4GHz: إعدادات القراءة والكتابة غير موثقة بعد.\\nنطاق 5GHz: إعدادات القراءة والكتابة غير موثقة بعد.\\nشبكة الضيوف: غير متاحة للتحكم حالياً."
-            textSize = 13f
-            setTextColor(ink)
-            setPadding(0, dp(12), 0, dp(8))
-        })
-        c.addView(TextView(this).apply {
-            text = "لم يتم تفعيل زر حفظ متعمدًا؛ مسارات /wifi/:radio/:mode التي ظهرت في ملفات الواجهة ليست دليلاً على أنها REST API."
-            textSize = 11f
-            setTextColor(Color.rgb(170, 90, 30))
-        })
-        content.addView(c)
-    }
 
     private fun internetPage() {
         content.addView(sectionTitle("إعدادات الإنترنت"))
@@ -560,28 +526,6 @@ class MainActivity : Activity() {
         test.addView(statusLine("اختبار سرعة الإنترنت", "غير متاح في هذا الإصدار", false))
         content.addView(test)
     }
-        val c = card()
-        c.addView(sectionTitle("الإنترنت وDNS وAPN"))
-        c.addView(TextView(this).apply {
-            text = "إعدادات الاتصال الخلوي والإنترنت."
-            textSize = 13f
-            setTextColor(muted)
-            setPadding(0, dp(6), 0, dp(10))
-        })
-        c.addView(TextView(this).apply { text = "APN"; textSize = 12f; setTextColor(muted) })
-        c.addView(input("اسم نقطة الوصول APN", ""))
-        c.addView(TextView(this).apply { text = "DNS الأساسي"; textSize = 12f; setTextColor(muted); setPadding(0, dp(8), 0, 0) })
-        c.addView(input("مثال: 1.1.1.1", ""))
-        c.addView(TextView(this).apply { text = "DNS الثانوي"; textSize = 12f; setTextColor(muted); setPadding(0, dp(8), 0, 0) })
-        c.addView(input("مثال: 8.8.8.8", ""))
-        c.addView(TextView(this).apply {
-            text = "اختبار السرعة: غير مفعّل.\\nPing: غير مفعّل (القياس الحالي في الرئيسية هو زمن استجابة HTTP للراوتر وليس ICMP).\\nحفظ APN وDNS: ينتظر التحقق من طلبات API الفعلية."
-            textSize = 13f
-            setTextColor(ink)
-            setPadding(0, dp(12), 0, dp(8))
-        })
-        content.addView(c)
-    }
 
     private fun securityPage() {
         content.addView(sectionTitle("الأمان وإدارة الوصول"))
@@ -616,23 +560,6 @@ class MainActivity : Activity() {
         firewall.addView(statusLine("العزل بين الأجهزة", "تحتاج API موثقاً", false))
         content.addView(firewall)
     }
-        val c = card()
-        c.addView(sectionTitle("الأمان والتحكم بالأجهزة"))
-        c.addView(TextView(this).apply {
-            text = "حظر الأجهزة والتحكم في الوصول يحتاجان إلى endpoint موثق وطريقة طلب صحيحة. لا يوجد أمر حظر مؤكد حتى الآن، لذلك لا يوجد زر حظر شكلي."
-            textSize = 13f
-            setTextColor(ink)
-            setPadding(0, dp(8), 0, dp(10))
-        })
-        c.addView(action("فتح قائمة الأجهزة") { showPage("الأجهزة") })
-        c.addView(TextView(this).apply {
-            text = "تغيير كلمة مرور إدارة الراوتر وقواعد الوصول: غير مفعّل حتى توثيق الصلاحيات والطلبات."
-            textSize = 12f
-            setTextColor(muted)
-            setPadding(0, dp(10), 0, 0)
-        })
-        content.addView(c)
-    }
 
     private fun systemPage() {
         content.addView(sectionTitle("النظام وصيانة الراوتر"))
@@ -655,21 +582,6 @@ class MainActivity : Activity() {
         content.addView(maintenance)
 
         content.addView(infoCard("تنبيه مهم", "لا تثبّت Firmware غير مخصص تماماً للطراز ومراجعة العتاد والمنطقة. ملف خاطئ قد يعطّل الراوتر نهائياً."))
-    }
-        val c = card()
-        c.addView(sectionTitle("النظام ومعلومات الجهاز"))
-        c.addView(TextView(this).apply {
-            text = "الراوتر: Sagemcom F@st 5866T 5G\\nواجهة المستخدم: 5.37.5\\nFirmware المعروف من معلومات الجهاز: SGJy100058\\nعنوان الإدارة الافتراضي: http://192.168.1.1"
-            textSize = 13f
-            setTextColor(ink)
-            setPadding(0, dp(8), 0, dp(10))
-        })
-        c.addView(TextView(this).apply {
-            text = "إعادة التشغيل وتحديث Firmware واستعادة الإعدادات: غير مفعّلة من التطبيق حالياً لتجنب تنفيذ أوامر صيانة غير موثقة."
-            textSize = 12f
-            setTextColor(Color.rgb(170, 90, 30))
-        })
-        content.addView(c)
     }
 
     private fun connectionPage() {
