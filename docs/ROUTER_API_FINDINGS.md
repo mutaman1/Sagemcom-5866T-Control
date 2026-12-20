@@ -110,3 +110,21 @@ The GUI controller explicitly maps ACL modes as follows:
 For a new rule, the GUI posts `enable`, `device`, and `macaddress`. It uses the returned rule `id` for editing or deletion. This is a confirmed GUI-defined blocking mechanism, but the app should first GET the current ACL state and display the existing mode/rules. Enabling a blacklist or whitelist can affect connectivity, so require explicit confirmation and never enable WHITELIST by default.
 
 These source-derived methods still need a controlled verification against the live router before they are enabled in the Android app. A method in the GUI bundle is evidence of intended firmware support, not proof that every request will succeed for every account/firmware state.
+
+
+## Live router observations supplied after the source review
+
+The user tested the following endpoints while using the router:
+
+- `GET /api/v1/wireless` returned exception code `500` with a server-side error. This is a failure of this aggregate read endpoint on this router/session; it does not establish that the per-radio endpoints are unavailable.
+- `GET /api/v1/dns/ipv4` returned:
+  - `DNS.static[0].enable = "false"`
+  - `DNS.static[0].primary = ""`
+  - `DNS.static[0].secondary = ""`
+  - WAN DNS servers: `89.46.202.212`, `82.199.220.249`, `2a12:f680:906::1`, `2a12:f680:586::1`.
+  The router is currently not using manually configured static DNS according to this response.
+- `GET /api/v1/wireless/acl` returned `acl.enable = 0` and an empty `acl.rules` array. MAC filtering is currently disabled and there are no configured rules.
+
+Next safe reads are the per-radio endpoints `GET /api/v1/wireless/24` and `GET /api/v1/wireless/5`. Do not infer their payload schema from the failed aggregate endpoint. For DNS, the GUI source confirms PUT to `/api/v1/dns/ipv4`; the live GET response identifies the `enable`, `primary`, and `secondary` fields, but do not issue a write until the user explicitly chooses DNS addresses and confirms the change.
+
+For ACL, do not enable BLACKLIST/WHITELIST or add/remove rules without the user's explicit selection and confirmation. The current live state is disabled with no rules.
