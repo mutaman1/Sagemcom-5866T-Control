@@ -374,7 +374,7 @@ class MainActivity : Activity() {
             "النطاق / Band" to listOf("bandinfo", "band", "frequency_band"),
             "التردد" to listOf("earfcn", "arfcn", "frequency")
         )
-        val output = StringBuilder("ملخص حالة الشبكة\\n\\n")
+        val output = StringBuilder("ملخص حالة الشبكة\n\n")
         aliases.forEach { (label, keys) ->
             val matches = lines.mapNotNull { line ->
                 val split = line.split(":", limit = 2)
@@ -384,12 +384,12 @@ class MainActivity : Activity() {
                     if (keys.any { key == it || key.contains(it) }) split[1].trim() else null
                 }
             }.distinct()
-            if (matches.isNotEmpty()) output.append(label).append(": ").append(matches.joinToString(" / ")).append('\\n')
+            if (matches.isNotEmpty()) output.append(label).append(": ").append(matches.joinToString(" / ")).append('\n')
         }
-        if (output.toString() == "ملخص حالة الشبكة\\n\\n") {
-            output.append("لم أتمكن من تمييز حقول الإشارة في الاستجابة. راجع التفاصيل أدناه.\\n")
+        if (output.toString() == "ملخص حالة الشبكة\n\n") {
+            output.append("لم أتمكن من تمييز حقول الإشارة في الاستجابة. راجع التفاصيل أدناه.\n")
         }
-        output.append("\\nالتفاصيل الخام من الراوتر\\n")
+        output.append("\nالتفاصيل الخام من الراوتر\n")
         output.append(raw.take(9000))
         return output.toString()
     }
