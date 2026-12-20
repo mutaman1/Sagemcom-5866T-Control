@@ -25,6 +25,7 @@ class MainActivity : Activity() {
     private lateinit var username: EditText
     private lateinit var password: EditText
     private var currentPage = "الرئيسية"
+    private var connectionResult: TextView? = null
 
     private val navy = Color.rgb(18, 39, 66)
     private val blue = Color.rgb(31, 105, 190)
@@ -270,6 +271,13 @@ class MainActivity : Activity() {
         settings.addView(username)
         settings.addView(password)
         settings.addView(action("فحص اتصال الراوتر") { checkConnection() })
+        connectionResult = TextView(this).apply {
+            text = "لم يتم فحص الاتصال بعد"
+            textSize = 13f
+            setTextColor(ink)
+            setPadding(0, dp(10), 0, dp(4))
+        }
+        settings.addView(connectionResult)
         content.addView(settings)
         val warning = card()
         warning.addView(sectionTitle("حالة تسجيل الدخول"))
@@ -291,7 +299,8 @@ class MainActivity : Activity() {
                 }.getOrElse { "تعذر الاتصال: " + it.message }
             }
             statusTextSafe(result)
-            if (currentPage == "الرئيسية") statusText.text = result
+            if (currentPage == "الرئيسية" && ::statusText.isInitialized) statusText.text = result
+            if (currentPage == "الاتصال") connectionResult?.text = result
         }
     }
 
