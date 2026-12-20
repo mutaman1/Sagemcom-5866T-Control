@@ -4,7 +4,9 @@ import android.app.Activity
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.View
 import android.widget.*
 import kotlinx.coroutines.*
 import okhttp3.*
@@ -13,10 +15,20 @@ import java.util.concurrent.TimeUnit
 class MainActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val cookieStore = mutableListOf<Cookie>()
-    private lateinit var output: TextView
+    private lateinit var content: LinearLayout
+    private lateinit var pageTitle: TextView
+    private lateinit var statusText: TextView
     private lateinit var host: EditText
     private lateinit var username: EditText
     private lateinit var password: EditText
+    private var currentPage = "الرئيسية"
+
+    private val navy = Color.rgb(18, 39, 66)
+    private val blue = Color.rgb(31, 105, 190)
+    private val pale = Color.rgb(241, 246, 252)
+    private val ink = Color.rgb(35, 49, 66)
+    private val muted = Color.rgb(112, 128, 145)
+
     private val client = OkHttpClient.Builder().cookieJar(object : CookieJar {
         override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
             synchronized(cookieStore) {
@@ -32,85 +44,241 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val page = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(22, 24, 22, 18)
-            setBackgroundColor(Color.rgb(245, 247, 250))
+        window.statusBarColor = navy
+        window.navigationBarColor = Color.WHITE
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        buildShell()
+        showPage("الرئيسية")
+    }
+
+    private fun buildShell() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setBackgroundColor(pale)
         }
-        val scroll = ScrollView(this).apply { addView(page) }
-        page.addView(TextView(this).apply {
-            text = "SAGEMCOM CONTROL\nF@st 5866T 5G"
+        val sidebarScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(112), -1)
+            setBackgroundColor(navy)
+        }
+        val sidebar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(18), dp(8), dp(14))
+        }
+        sidebar.addView(TextView(this).apply {
+            text = "S\\n"
+            textSize = 27f
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = shape(blue, 18)
+            layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)).apply { gravity = Gravity.CENTER }
+        })
+        sidebar.addView(TextView(this).apply {
+            text = "SAGEMCOM"
+            textSize = 10f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(10), 0, dp(18))
+        })
+        val items = listOf("الرئيسية", "Wi-Fi", "الأجهزة", "4G / 5G", "الإنترنت", "الأمان", "النظام")
+        items.forEach { item ->
+            val b = TextView(this).apply {
+                text = item
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                setPadding(dp(3), dp(13), dp(3), dp(13))
+                background = shape(Color.TRANSPARENT, 12)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { showPage(item) }
+            }
+            sidebar.addView(b)
+        }
+        sidebarScroll.addView(sidebar)
+        root.addView(sidebarScroll)
+
+        val main = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(10))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, dp(12))
+        }
+        pageTitle = TextView(this).apply {
+            text = "الرئيسية"
             textSize = 23f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.rgb(20, 45, 75))
-            gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 20)
+            setTextColor(navy)
+        }
+        header.addView(pageTitle)
+        header.addView(TextView(this).apply {
+            text = "إدارة راوتر F@st 5866T 5G"
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(4), 0, 0)
         })
-        host = field("عنوان الراوتر", "http://192.168.1.1")
-        username = field("اسم المستخدم", "admin")
-        password = field("كلمة المرور", "", true)
-        page.addView(host)
-        page.addView(username)
-        page.addView(password)
-        page.addView(action("فحص الاتصال بالراوتر") { checkConnection() })
-        page.addView(action("قراءة معلومات 4G و5G") { readNetwork() })
-        output = TextView(this).apply {
-            text = "اتصل بشبكة Wi-Fi الخاصة بالراوتر، ثم ابدأ بفحص الاتصال."
-            textSize = 15f
-            setTextColor(Color.DKGRAY)
-            setPadding(12, 18, 12, 18)
+        main.addView(header)
+        val scroller = ScrollView(this)
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(2), 0, dp(18))
         }
-        page.addView(output)
-        setContentView(scroll)
+        scroller.addView(content)
+        main.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(main, LinearLayout.LayoutParams(0, -1, 1f))
+        setContentView(root)
     }
 
-    private fun field(label: String, value: String, secret: Boolean = false) =
-        EditText(this).apply {
-            hint = label
-            setText(value)
-            textSize = 16f
-            if (secret) inputType = 129
-        }
-
-    private fun action(label: String, run: () -> Unit) =
-        Button(this).apply {
-            text = label
-            isAllCaps = false
-            textSize = 16f
-            setOnClickListener { run() }
-        }
-
-    private fun base(): String =
-        host.text.toString().trim().trimEnd('/').ifBlank { "http://192.168.1.1" }
-
-    private fun get(path: String): Pair<Int, String> {
-        val request = Request.Builder()
-            .url(base() + path)
-            .header("Accept", "application/json")
-            .get()
-            .build()
-        client.newCall(request).execute().use { response ->
-            return response.code to response.body?.string().orEmpty()
+    private fun showPage(page: String) {
+        currentPage = page
+        pageTitle.text = page
+        content.removeAllViews()
+        when (page) {
+            "الرئيسية" -> homePage()
+            "Wi-Fi" -> infoPage("إدارة الشبكة اللاسلكية", "إعداد اسم الشبكة وكلمة المرور ونطاقي 2.4GHz و5GHz وشبكة الضيوف. لم يتم تفعيل أوامر التعديل قبل التحقق من واجهة الراوتر.")
+            "الأجهزة" -> infoPage("الأجهزة المتصلة", "سيظهر هنا اسم كل جهاز وعنوان IP وMAC وخيار إيقاف الوصول. نحتاج أولاً إلى تحديد مسار قائمة الأجهزة وأمر الحظر الصحيح في هذا الإصدار من Firmware.")
+            "4G / 5G" -> cellularPage()
+            "الإنترنت" -> infoPage("إعدادات الإنترنت", "إعداد APN وDNS ووضع الاتصال واختبار السرعة وPing. القراءة والكتابة ستُفعّل بعد التحقق من مسارات API المدعومة.")
+            "الأمان" -> infoPage("الأمان والتحكم", "إعداد كلمة مرور الراوتر، التحكم في الوصول، وقواعد الحماية. لن يرسل التطبيق تغييرات غير مؤكدة.")
+            "النظام" -> infoPage("النظام والصيانة", "معلومات الجهاز وإصدار Firmware وإعادة التشغيل وسجل الأحداث. أوامر الصيانة تحتاج إلى التحقق من الصلاحيات والمسارات.")
         }
     }
 
-    private fun show(value: String) { output.text = value }
+    private fun homePage() {
+        val hero = card()
+        hero.addView(TextView(this).apply {
+            text = "مرحباً بك"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+        })
+        hero.addView(TextView(this).apply {
+            text = "لوحة إدارة الشبكة"
+            textSize = 22f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(5), 0, dp(3))
+        })
+        hero.addView(TextView(this).apply {
+            text = "Sagemcom F@st 5866T 5G"
+            textSize = 12f
+            setTextColor(Color.rgb(220, 234, 250))
+        })
+        content.addView(hero)
+
+        val status = card()
+        status.addView(sectionTitle("حالة الراوتر"))
+        statusText = TextView(this).apply {
+            text = "لم يتم فحص الاتصال بعد"
+            textSize = 14f
+            setTextColor(ink)
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        status.addView(statusText)
+        status.addView(action("فحص الاتصال") { checkConnection() })
+        content.addView(status)
+
+        content.addView(sectionTitle("الإدارة السريعة"))
+        val groups = listOf(
+            Pair("شبكة Wi-Fi", "إعدادات الشبكة اللاسلكية"),
+            Pair("الأجهزة المتصلة", "عرض وإدارة الأجهزة"),
+            Pair("4G / 5G", "الإشارة والترددات"),
+            Pair("الإنترنت", "DNS وAPN والاتصال")
+        )
+        groups.forEach { entry ->
+            val tile = card()
+            tile.addView(TextView(this).apply {
+                text = entry.first
+                textSize = 16f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(navy)
+            })
+            tile.addView(TextView(this).apply {
+                text = entry.second
+                textSize = 12f
+                setTextColor(muted)
+                setPadding(0, dp(4), 0, dp(8))
+            })
+            tile.addView(action("فتح القسم") { showPage(entry.first) })
+            content.addView(tile)
+        }
+        content.addView(TextView(this).apply {
+            text = "ملاحظة: الواجهة جاهزة للتطوير، لكن وظائف التحكم التي لم يتم التحقق من API الخاص بها لن تظهر كأنها تعمل."
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(dp(4), dp(8), dp(4), dp(12))
+        })
+    }
+
+    private fun cellularPage() {
+        val c = card()
+        c.addView(sectionTitle("معلومات شبكة الهاتف"))
+        c.addView(TextView(this).apply {
+            text = "قراءة نوع الشبكة وواجهات LTE و5G وأوضاع البحث من واجهات الراوتر المعروفة."
+            textSize = 13f
+            setTextColor(muted)
+            setPadding(0, dp(4), 0, dp(12))
+        })
+        c.addView(action("قراءة معلومات 4G و5G") { readNetwork() })
+        content.addView(c)
+        val note = card()
+        note.addView(sectionTitle("التحكم بالترددات"))
+        note.addView(TextView(this).apply {
+            text = "قفل الترددات ودمجها يحتاجان إلى مسارات وأوامر موثقة لهذا الإصدار من الراوتر. لن نعرض مفاتيح تشغيل وهمية أو نغيّر إعدادات الشبكة بالتخمين."
+            textSize = 13f
+            setTextColor(ink)
+        })
+        content.addView(note)
+    }
+
+    private fun infoPage(title: String, description: String) {
+        val c = card()
+        c.addView(sectionTitle(title))
+        c.addView(TextView(this).apply {
+            text = description
+            textSize = 14f
+            setTextColor(ink)
+            setPadding(0, dp(8), 0, dp(12))
+        })
+        content.addView(c)
+        if (title == "إدارة الشبكة اللاسلكية") {
+            val settings = card()
+            settings.addView(sectionTitle("بيانات الاتصال بالراوتر"))
+            host = input("عنوان الراوتر", "http://192.168.1.1")
+            username = input("اسم المستخدم", "admin")
+            password = input("كلمة المرور", "", true)
+            settings.addView(host)
+            settings.addView(username)
+            settings.addView(password)
+            settings.addView(action("فحص الاتصال") { checkConnection() })
+            content.addView(settings)
+        }
+    }
 
     private fun checkConnection() {
-        show("جارٍ فحص الاتصال...")
+        statusTextSafe("جارٍ فحص الاتصال...")
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val (code, body) = get("/api/v1/authenticated")
-                    "فحص المصادقة\nHTTP $code\n$body"
-                }.getOrElse { "تعذر الاتصال: ${it.message}" }
+                    "فحص المصادقة\\nHTTP " + code + "\\n" + body
+                }.getOrElse { "تعذر الاتصال: " + it.message }
             }
-            show(result)
+            statusTextSafe(result)
+            if (currentPage == "الرئيسية") statusText.text = result
         }
     }
 
     private fun readNetwork() {
-        show("جارٍ قراءة بيانات الشبكة...")
+        val resultView = TextView(this).apply {
+            text = "جارٍ قراءة بيانات الشبكة..."
+            textSize = 13f
+            setTextColor(ink)
+            setPadding(dp(10), dp(12), dp(10), dp(12))
+        }
+        content.addView(resultView)
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 val paths = listOf(
@@ -122,20 +290,80 @@ class MainActivity : Activity() {
                 )
                 buildString {
                     paths.forEach { path ->
-                        append("\n--- ").append(path).append(" ---\n")
+                        append("\\n--- ").append(path).append(" ---\\n")
                         try {
                             val (code, body) = get(path)
-                            append("HTTP ").append(code).append("\n")
-                            append(body.take(2500)).append("\n")
+                            append("HTTP ").append(code).append("\\n")
+                            append(body.take(2500)).append("\\n")
                         } catch (error: Exception) {
-                            append("خطأ: ").append(error.message).append("\n")
+                            append("خطأ: ").append(error.message).append("\\n")
                         }
                     }
                 }
             }
-            show(result)
+            resultView.text = result
         }
     }
+
+    private fun statusTextSafe(value: String) {
+        if (::statusText.isInitialized) statusText.text = value
+    }
+
+    private fun base(): String =
+        if (::host.isInitialized) host.text.toString().trim().trimEnd('/').ifBlank { "http://192.168.1.1" } else "http://192.168.1.1"
+
+    private fun get(path: String): Pair<Int, String> {
+        val request = Request.Builder().url(base() + path)
+            .header("Accept", "application/json").get().build()
+        client.newCall(request).execute().use { response ->
+            return response.code to response.body?.string().orEmpty()
+        }
+    }
+
+    private fun card(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(14), dp(14), dp(14), dp(14))
+        background = shape(Color.WHITE, 18)
+        elevation = dp(2).toFloat()
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(12)
+        }
+    }
+
+    private fun sectionTitle(value: String) = TextView(this).apply {
+        text = value
+        textSize = 16f
+        setTypeface(null, Typeface.BOLD)
+        setTextColor(navy)
+    }
+
+    private fun input(label: String, value: String, secret: Boolean = false) =
+        EditText(this).apply {
+            hint = label
+            setText(value)
+            textSize = 14f
+            setSingleLine(true)
+            if (secret) inputType = 129
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+        }
+
+    private fun action(label: String, run: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        textSize = 13f
+        setTextColor(Color.WHITE)
+        background = shape(blue, 12)
+        setPadding(dp(10), dp(3), dp(10), dp(3))
+        setOnClickListener { run() }
+    }
+
+    private fun shape(color: Int, radius: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+        }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
         scope.cancel()
