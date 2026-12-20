@@ -326,7 +326,7 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            resultView.text = result
+            resultView.text = summarizeNetwork(result)
         }
     }
 
@@ -359,6 +359,39 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
             raw.take(1800).ifBlank { "لا توجد بيانات في الاستجابة." }
         }
+    }
+
+
+    private fun summarizeNetwork(raw: String): String {
+        val lines = raw.lines()
+        val aliases = linkedMapOf(
+            "نوع الشبكة" to listOf("network_type", "networktype", "rat"),
+            "RSSI" to listOf("rssi"),
+            "RSRP" to listOf("rsrp"),
+            "RSRQ" to listOf("rsrq"),
+            "SINR" to listOf("sinr", "snr"),
+            "PCI" to listOf("pci"),
+            "النطاق / Band" to listOf("bandinfo", "band", "frequency_band"),
+            "التردد" to listOf("earfcn", "arfcn", "frequency")
+        )
+        val output = StringBuilder("ملخص حالة الشبكة\\n\\n")
+        aliases.forEach { (label, keys) ->
+            val matches = lines.mapNotNull { line ->
+                val split = line.split(":", limit = 2)
+                if (split.size != 2) null
+                else {
+                    val key = split[0].substringAfterLast('.').substringAfterLast('[').lowercase()
+                    if (keys.any { key == it || key.contains(it) }) split[1].trim() else null
+                }
+            }.distinct()
+            if (matches.isNotEmpty()) output.append(label).append(": ").append(matches.joinToString(" / ")).append('\\n')
+        }
+        if (output.toString() == "ملخص حالة الشبكة\\n\\n") {
+            output.append("لم أتمكن من تمييز حقول الإشارة في الاستجابة. راجع التفاصيل أدناه.\\n")
+        }
+        output.append("\\nالتفاصيل الخام من الراوتر\\n")
+        output.append(raw.take(9000))
+        return output.toString()
     }
 
     private fun statusTextSafe(value: String) {
