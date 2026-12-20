@@ -10,6 +10,9 @@ import android.view.View
 import android.widget.*
 import kotlinx.coroutines.*
 import okhttp3.*
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
 import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
@@ -81,7 +84,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             setPadding(0, dp(10), 0, dp(18))
         })
-        val items = listOf("الرئيسية", "Wi-Fi", "الأجهزة", "4G / 5G", "الإنترنت", "الأمان", "النظام")
+        val items = listOf("الرئيسية", "الاتصال", "Wi-Fi", "الأجهزة", "4G / 5G", "الإنترنت", "الأمان", "النظام")
         items.forEach { item ->
             val b = TextView(this).apply {
                 text = item
@@ -138,6 +141,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         when (page) {
             "الرئيسية" -> homePage()
+            "الاتصال" -> connectionPage()
             "Wi-Fi" -> infoPage("إدارة الشبكة اللاسلكية", "إعداد اسم الشبكة وكلمة المرور ونطاقي 2.4GHz و5GHz وشبكة الضيوف. لم يتم تفعيل أوامر التعديل قبل التحقق من واجهة الراوتر.")
             "الأجهزة" -> infoPage("الأجهزة المتصلة", "سيظهر هنا اسم كل جهاز وعنوان IP وMAC وخيار إيقاف الوصول. نحتاج أولاً إلى تحديد مسار قائمة الأجهزة وأمر الحظر الصحيح في هذا الإصدار من Firmware.")
             "4G / 5G" -> cellularPage()
@@ -182,6 +186,7 @@ class MainActivity : Activity() {
 
         content.addView(sectionTitle("الإدارة السريعة"))
         val groups = listOf(
+            Triple("الاتصال بالراوتر", "العنوان وبيانات الحساب", "الاتصال"),
             Triple("شبكة Wi-Fi", "إعدادات الشبكة اللاسلكية", "Wi-Fi"),
             Triple("الأجهزة المتصلة", "عرض وإدارة الأجهزة", "الأجهزة"),
             Triple("4G / 5G", "الإشارة والترددات", "4G / 5G"),
@@ -243,18 +248,33 @@ class MainActivity : Activity() {
             setPadding(0, dp(8), 0, dp(12))
         })
         content.addView(c)
-        if (title == "إدارة الشبكة اللاسلكية") {
-            val settings = card()
-            settings.addView(sectionTitle("بيانات الاتصال بالراوتر"))
-            host = input("عنوان الراوتر", "http://192.168.1.1")
-            username = input("اسم المستخدم", "admin")
-            password = input("كلمة المرور", "", true)
-            settings.addView(host)
-            settings.addView(username)
-            settings.addView(password)
-            settings.addView(action("فحص الاتصال") { checkConnection() })
-            content.addView(settings)
-        }
+    }
+
+    private fun connectionPage() {
+        val settings = card()
+        settings.addView(sectionTitle("الاتصال بالراوتر"))
+        settings.addView(TextView(this).apply {
+            text = "أدخل عنوان الراوتر وبيانات الحساب. لن تُرسل كلمة المرور حتى يتم التحقق من آلية المصادقة الخاصة بهذا الإصدار."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(6), 0, dp(10))
+        })
+        host = input("عنوان الراوتر", "http://192.168.1.1")
+        username = input("اسم المستخدم", "admin")
+        password = input("كلمة المرور", "", true)
+        settings.addView(host)
+        settings.addView(username)
+        settings.addView(password)
+        settings.addView(action("فحص اتصال الراوتر") { checkConnection() })
+        content.addView(settings)
+        val warning = card()
+        warning.addView(sectionTitle("حالة تسجيل الدخول"))
+        warning.addView(TextView(this).apply {
+            text = "فحص الاتصال لا يعني تسجيل الدخول. واجهات الراوتر أعادت سابقاً HTTP 401 وHTTP 429؛ لذلك التطبيق لا يكرر محاولات الدخول تلقائياً ولا يخاطر بحظر الحساب."
+            textSize = 13f
+            setTextColor(ink)
+        })
+        content.addView(warning)
     }
 
     private fun checkConnection() {
@@ -286,7 +306,9 @@ class MainActivity : Activity() {
                     "/api/v1/cellular/interface",
                     "/api/v1/cellular/interface_5g",
                     "/api/v1/cellular/interface/network_mode",
-                    "/api/v1/cellular/interface/network_search_mode"
+                    "/api/v1/cellular/interface/network_search_mode",
+                    "/api/v1/cellular/interface/rssi",
+                    "/api/v1/cellular/interface_5g/rssi"
                 )
                 buildString {
                     paths.forEach { path ->
@@ -294,7 +316,7 @@ class MainActivity : Activity() {
                         try {
                             val (code, body) = get(path)
                             append("HTTP ").append(code).append("\n")
-                            append(body.take(2500)).append("\n")
+                            append(formatResponse(body)).append("\n")
                         } catch (error: Exception) {
                             append("خطأ: ").append(error.message).append("\n")
                         }
@@ -302,6 +324,37 @@ class MainActivity : Activity() {
                 }
             }
             resultView.text = result
+        }
+    }
+
+    private fun formatResponse(raw: String): String {
+        return try {
+            val value = JSONTokener(raw).nextValue()
+            val lines = mutableListOf<String>()
+            fun walk(item: Any?, prefix: String, depth: Int) {
+                if (depth > 5 || lines.size >= 70) return
+                when (item) {
+                    is JSONObject -> {
+                        val keys = item.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            walk(item.opt(key), if (prefix.isBlank()) key else "$prefix.$key", depth + 1)
+                        }
+                    }
+                    is JSONArray -> {
+                        for (i in 0 until minOf(item.length(), 20)) {
+                            walk(item.opt(i), "$prefix[$i]", depth + 1)
+                        }
+                    }
+                    JSONObject.NULL -> lines.add("$prefix: —")
+                    null -> lines.add("$prefix: —")
+                    else -> lines.add("$prefix: $item")
+                }
+            }
+            walk(value, "", 0)
+            if (lines.isEmpty()) raw.take(1800) else lines.joinToString("\n")
+        } catch (_: Exception) {
+            raw.take(1800).ifBlank { "لا توجد بيانات في الاستجابة." }
         }
     }
 
