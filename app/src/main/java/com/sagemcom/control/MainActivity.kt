@@ -710,6 +710,24 @@ class MainActivity : Activity() {
             setPadding(0, dp(8), 0, 0)
         })
         content.addView(ca)
+
+        val simDiagnostics = card()
+        simDiagnostics.addView(sectionTitle("تشخيص الشريحة ومشغّل الشبكة"))
+        simDiagnostics.addView(TextView(this).apply {
+            text = "قراءة معلومات المشغّل وحالة الشريحة من واجهات Sagemcom المتاحة. لا تتم قراءة IMEI أو IMSI ولا يتم تغيير أي إعداد."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(6), 0, dp(8))
+        })
+        simDiagnostics.addView(action("فحص المشغّل وحالة الشريحة") {
+            probeRouterApis("نتائج تشخيص الشريحة والمشغّل", listOf(
+                "/api/v1/cellular/provider",
+                "/api/v1/cellular/interface/usim/status",
+                "/api/v1/cellular/interface/usim/brand",
+                "/api/v1/cellular/session"
+            ))
+        })
+        content.addView(simDiagnostics)
     }
 
     private fun wifiPage() {
