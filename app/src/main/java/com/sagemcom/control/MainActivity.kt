@@ -182,10 +182,10 @@ class MainActivity : Activity() {
 
         content.addView(sectionTitle("الإدارة السريعة"))
         val groups = listOf(
-            Pair("شبكة Wi-Fi", "إعدادات الشبكة اللاسلكية"),
-            Pair("الأجهزة المتصلة", "عرض وإدارة الأجهزة"),
-            Pair("4G / 5G", "الإشارة والترددات"),
-            Pair("الإنترنت", "DNS وAPN والاتصال")
+            Triple("شبكة Wi-Fi", "إعدادات الشبكة اللاسلكية", "Wi-Fi"),
+            Triple("الأجهزة المتصلة", "عرض وإدارة الأجهزة", "الأجهزة"),
+            Triple("4G / 5G", "الإشارة والترددات", "4G / 5G"),
+            Triple("الإنترنت", "DNS وAPN والاتصال", "الإنترنت")
         )
         groups.forEach { entry ->
             val tile = card()
@@ -201,7 +201,7 @@ class MainActivity : Activity() {
                 setTextColor(muted)
                 setPadding(0, dp(4), 0, dp(8))
             })
-            tile.addView(action("فتح القسم") { showPage(entry.first) })
+            tile.addView(action("فتح القسم") { showPage(entry.third) })
             content.addView(tile)
         }
         content.addView(TextView(this).apply {
