@@ -649,7 +649,7 @@ class MainActivity : Activity() {
                                 val passphrase = security?.optString("passphrase", "").orEmpty()
                                 buildString {
                                     append("الحالة: ").append(if (enabled == true && radioEnabled == true) "مفعّلة" else "غير مفعّلة / غير مؤكدة").append("\n")
-                                    append("اسم الشبكة: ").append(ssid?.optString("id", "غير متاح") ?: "غير متاح").append("\n")
+                                    append("اسم الشبكة: ").append(ssid?.optString("ssid", "غير متاح") ?: "غير متاح").append("\n")
                                     append("القناة: ").append(channel).append(if (autoChannel) " (تلقائي)" else " (يدوي)").append("\n")
                                     append("عرض القناة: ").append(width).append("\n")
                                     append("المعيار: ").append(standard).append("\n")
