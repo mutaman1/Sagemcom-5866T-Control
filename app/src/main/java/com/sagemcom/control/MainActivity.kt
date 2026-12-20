@@ -662,6 +662,26 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(170, 90, 30))
             setPadding(0, dp(8), 0, dp(4))
         })
+
+        // Demo-only controls: visual state inside the app; no router request is sent.
+        var demoBandLockEnabled = false
+        val demoBandLockStatus = TextView(this).apply {
+            text = "الحالة التجريبية: غير مفعّل — الأزرار شكلية ولا تغيّر إعدادات الراوتر."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(10), 0, dp(6))
+        }
+        bands.addView(action("تفعيل قفل النطاقات  •  تجريبي") {
+            demoBandLockEnabled = true
+            demoBandLockStatus.text = "الحالة التجريبية: مفعّل داخل التطبيق فقط. لم يتم قفل أي نطاق في الراوتر."
+            demoBandLockStatus.setTextColor(Color.rgb(170, 90, 30))
+        })
+        bands.addView(action("إلغاء قفل النطاقات  •  تجريبي") {
+            demoBandLockEnabled = false
+            demoBandLockStatus.text = "الحالة التجريبية: غير مفعّل. لم يتم إرسال أي أمر إلى الراوتر."
+            demoBandLockStatus.setTextColor(muted)
+        })
+        bands.addView(demoBandLockStatus)
         content.addView(bands)
 
         val ca = card()
