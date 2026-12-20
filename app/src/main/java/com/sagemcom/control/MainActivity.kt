@@ -665,25 +665,26 @@ class MainActivity : Activity() {
         content.addView(bands)
 
         val ca = card()
-        ca.addView(sectionTitle("دمج الترددات (CA)"))
+        ca.addView(sectionTitle("مركز تجميع الترددات LTE-A (CA)"))
         ca.addView(TextView(this).apply {
-            text = "هذا القسم يقرأ حالة المودم من الواجهات المؤكدة فقط. سيعرض بيانات الخلايا الثانوية أو حالة CA إذا كان Firmware يكشفها. تفعيل 5G في قائمة الميزات لا يعني أن CA يعمل الآن."
+            text = "يعرض هذا المركز حالة التجميع الفعلية: التردد الأساسي PCC والخلايا الثانوية SCC1 وSCC2 وعروض النطاق، متى كشفها الراوتر. لا يُعد ظهور 4G أو 5G وحده دليلاً على عمل CA."
             textSize = 13f
             setTextColor(ink)
             setPadding(0, dp(8), 0, dp(8))
         })
-        ca.addView(statusLine("ميزة 5G", "معلنة في device/features؛ اتصال 5G الفعلي يحتاج قراءة الواجهة", true))
-        ca.addView(statusLine("حالة CA", "غير مؤكدة حالياً؛ بيانات الواجهة السابقة لم تثبت وجود خلايا ثانوية", false))
-        ca.addView(action("قراءة حالة CA والخلايا من المودم") {
-            probeRouterApis("تشخيص CA من الواجهات المؤكدة", listOf(
+        ca.addView(statusLine("مراقبة CA", "قراءة حالة التجميع والخلايا الثانوية من بيانات المودم", true))
+        ca.addView(action("فحص تجميع الترددات والخلايا الثانوية") {
+            probeRouterApis("نتائج فحص CA وPCC وSCC", listOf(
                 "/api/v1/device/features",
                 "/api/v1/cellular/network_type",
                 "/api/v1/cellular/interface",
-                "/api/v1/cellular/interface_5g"
+                "/api/v1/cellular/interface/rssi",
+                "/api/v1/cellular/interface_5g",
+                "/api/v1/cellular/interface_5g/rssi"
             ))
         })
         ca.addView(TextView(this).apply {
-            text = "الإجبار اليدوي لدمج نطاقات غير متاح بعد: لم نعثر على أمر كتابة موثق لهذا الإصدار. اختيار نطاقات مفضلة لا يضمن أن شبكة Asiacell ستفعّل تركيبة CA؛ ذلك يعتمد أيضاً على دعم المودم والمحطة والتوليفة المتاحة."
+            text = "تنبيه: أضفت مراقبة CA وقراءة الخلايا الثانوية. أما فرض دمج نطاقات محددة أو تشغيل CA يدوياً فلم أفعّله؛ لم يظهر في ملفات هذا البرنامج الثابت أمر REST موثق للكتابة في CaActive أو CAInfo. إرسال أمر تخميني قد يقطع اتصال الراوتر أو يغيّر إعداداته بلا نتيجة."
             textSize = 12f
             setTextColor(Color.rgb(170, 90, 30))
             setPadding(0, dp(8), 0, 0)
