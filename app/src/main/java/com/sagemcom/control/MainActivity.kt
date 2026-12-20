@@ -182,6 +182,7 @@ class MainActivity : Activity() {
         }
         status.addView(statusText)
         status.addView(action("فحص الاتصال") { checkConnection() })
+        status.addView(action("قياس استجابة الراوتر") { measureRouterLatency() })
         content.addView(status)
 
         content.addView(sectionTitle("الإدارة السريعة"))
@@ -291,6 +292,40 @@ class MainActivity : Activity() {
             }
             statusTextSafe(result)
             if (currentPage == "الرئيسية") statusText.text = result
+        }
+    }
+
+
+    private fun measureRouterLatency() {
+        statusTextSafe("جارٍ قياس زمن استجابة الراوتر...")
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val samples = mutableListOf<Long>()
+                val errors = mutableListOf<String>()
+                repeat(4) {
+                    try {
+                        val start = System.nanoTime()
+                        get("/api/v1/authenticated")
+                        val elapsed = (System.nanoTime() - start) / 1_000_000
+                        samples.add(elapsed)
+                    } catch (e: Exception) {
+                        errors.add(e.message ?: "تعذر الاتصال")
+                    }
+                }
+                if (samples.isEmpty()) {
+                    "فشل قياس الاستجابة.\n" + errors.distinct().joinToString("\n")
+                } else {
+                    val avg = samples.average().toLong()
+                    "زمن استجابة واجهة الراوتر (HTTP)\n" +
+                        "المتوسط: \${avg} ms\n" +
+                        "أقل زمن: \${samples.minOrNull()} ms\n" +
+                        "أعلى زمن: \${samples.maxOrNull()} ms\n" +
+                        "الطلبات الناجحة: \${samples.size} من 4\n" +
+                        if (errors.isEmpty()) "ملاحظة: هذا قياس HTTP وليس اختبار Ping عبر ICMP."
+                        else "\nتعذر إكمال بعض الطلبات: \${errors.distinct().joinToString("، ")}"
+                }
+            }
+            statusTextSafe(result)
         }
     }
 
