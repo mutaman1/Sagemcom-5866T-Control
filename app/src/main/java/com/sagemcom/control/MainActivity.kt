@@ -654,6 +654,61 @@ class MainActivity : Activity() {
         content.addView(warning)
     }
 
+    private fun loginToRouter() {
+        if (!::host.isInitialized || !::username.isInitialized || !::password.isInitialized) return
+        val user = username.text.toString().trim()
+        val pass = password.text.toString()
+        if (user.isBlank() || pass.isBlank()) {
+            connectionResult?.text = "أدخل اسم المستخدم وكلمة المرور."
+            return
+        }
+        connectionResult?.text = "جارٍ تسجيل الدخول..."
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val (code, body) = postForm("/api/v1/login", mapOf("login" to user, "password" to pass))
+                    routerSessionReady = code in 200..299
+                    if (routerSessionReady) "تم قبول تسجيل الدخول: HTTP $code"
+                    else "فشل تسجيل الدخول: HTTP $code - " + body.take(300)
+                }.getOrElse {
+                    routerSessionReady = false
+                    "تعذر تسجيل الدخول: " + it.message
+                }
+            }
+            if (currentPage == "الاتصال") connectionResult?.text = result
+            statusTextSafe(result)
+        }
+    }
+
+    private fun confirmRouterReboot() {
+        if (!routerSessionReady) {
+            android.app.AlertDialog.Builder(this).setTitle("تسجيل الدخول مطلوب")
+                .setMessage("افتح قسم الاتصال وسجّل الدخول أولاً.")
+                .setPositiveButton("حسناً", null).show()
+            return
+        }
+        android.app.AlertDialog.Builder(this).setTitle("تأكيد إعادة التشغيل")
+            .setMessage("ستنقطع شبكة Wi-Fi والإنترنت مؤقتاً. هل تريد المتابعة؟")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("إعادة التشغيل") { _, _ -> rebootRouter() }.show()
+    }
+
+    private fun rebootRouter() {
+        statusTextSafe("جارٍ إرسال أمر إعادة التشغيل...")
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val (code, body) = postEmpty("/api/v1/device/reboot")
+                    if (code in 200..299) {
+                        routerSessionReady = false
+                        "قبل الراوتر أمر إعادة التشغيل (HTTP $code). انتظر عودة الشبكة."
+                    } else "رفض الراوتر الأمر: HTTP $code - " + body.take(300)
+                }.getOrElse { "تعذر إرسال الأمر: " + it.message }
+            }
+            statusTextSafe(result)
+        }
+    }
+
     private fun checkConnection() {
         statusTextSafe("جارٍ فحص الاتصال...")
         scope.launch {
