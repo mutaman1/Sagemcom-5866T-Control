@@ -144,7 +144,7 @@ class MainActivity : Activity() {
             "الرئيسية" -> homePage()
             "الاتصال" -> connectionPage()
             "Wi-Fi" -> infoPage("إدارة الشبكة اللاسلكية", "إعداد اسم الشبكة وكلمة المرور ونطاقي 2.4GHz و5GHz وشبكة الضيوف. لم يتم تفعيل أوامر التعديل قبل التحقق من واجهة الراوتر.")
-            "الأجهزة" -> infoPage("الأجهزة المتصلة", "سيظهر هنا اسم كل جهاز وعنوان IP وMAC وخيار إيقاف الوصول. نحتاج أولاً إلى تحديد مسار قائمة الأجهزة وأمر الحظر الصحيح في هذا الإصدار من Firmware.")
+            "الأجهزة" -> hostsPage()
             "4G / 5G" -> cellularPage()
             "الإنترنت" -> infoPage("إعدادات الإنترنت", "إعداد APN وDNS ووضع الاتصال واختبار السرعة وPing. القراءة والكتابة ستُفعّل بعد التحقق من مسارات API المدعومة.")
             "الأمان" -> infoPage("الأمان والتحكم", "إعداد كلمة مرور الراوتر، التحكم في الوصول، وقواعد الحماية. لن يرسل التطبيق تغييرات غير مؤكدة.")
@@ -217,6 +217,116 @@ class MainActivity : Activity() {
             setTextColor(muted)
             setPadding(dp(4), dp(8), dp(4), dp(12))
         })
+    }
+
+    private fun hostsPage() {
+        val panel = card()
+        panel.addView(sectionTitle("الأجهزة المتصلة"))
+        panel.addView(TextView(this).apply {
+            text = "قراءة قائمة الأجهزة من الراوتر عبر GET /api/v1/hosts. يتم تمييز الأجهزة النشطة عن غير النشطة."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(6), 0, dp(10))
+        })
+        val result = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        panel.addView(action("تحديث قائمة الأجهزة") { loadHosts(result) })
+        content.addView(panel)
+        content.addView(result)
+        loadHosts(result)
+    }
+
+    private fun loadHosts(target: LinearLayout) {
+        target.removeAllViews()
+        target.addView(TextView(this).apply {
+            text = "جارٍ تحميل قائمة الأجهزة..."
+            textSize = 13f
+            setTextColor(ink)
+            setPadding(dp(8), dp(12), dp(8), dp(12))
+        })
+        scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    val (code, body) = get("/api/v1/hosts")
+                    if (code !in 200..299) throw IllegalStateException("HTTP $code: " + body.take(500))
+                    val root = JSONTokener(body).nextValue()
+                    val list = when (root) {
+                        is JSONArray -> {
+                            val first = root.optJSONObject(0)
+                            first?.optJSONObject("hosts")?.optJSONArray("list")
+                        }
+                        is JSONObject -> root.optJSONObject("hosts")?.optJSONArray("list")
+                        else -> null
+                    } ?: throw IllegalStateException("الاستجابة لا تحتوي على hosts.list")
+                    val devices = mutableListOf<JSONObject>()
+                    for (i in 0 until list.length()) {
+                        list.optJSONObject(i)?.let { devices.add(it) }
+                    }
+                    devices
+                }
+            }
+            if (currentPage != "الأجهزة") return@launch
+            target.removeAllViews()
+            outcome.onSuccess { devices ->
+                val active = devices.count { it.optBoolean("active", false) }
+                val summary = card()
+                summary.addView(TextView(this@MainActivity).apply {
+                    text = "إجمالي الأجهزة: ${devices.size}    نشطة: $active    غير نشطة: ${devices.size - active}"
+                    textSize = 14f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(navy)
+                })
+                target.addView(summary)
+                if (devices.isEmpty()) {
+                    target.addView(TextView(this@MainActivity).apply {
+                        text = "لم يعرض الراوتر أي أجهزة."
+                        setTextColor(muted)
+                    })
+                }
+                devices.forEach { device ->
+                    val name = device.optString("hostname").ifBlank { "جهاز بدون اسم" }
+                    val ip = device.optString("ipaddress").ifBlank { "غير متاح" }
+                    val mac = device.optString("macaddress").ifBlank { "غير متاح" }
+                    val link = device.optString("link").ifBlank { "غير معروف" }
+                    val band = device.opt("wireless")?.let {
+                        if (it is JSONObject) it.optString("band", "") else ""
+                    }.orEmpty()
+                    val isActive = device.optBoolean("active", false)
+                    val item = card()
+                    item.addView(TextView(this@MainActivity).apply {
+                        text = name
+                        textSize = 16f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(navy)
+                    })
+                    item.addView(TextView(this@MainActivity).apply {
+                        text = (if (isActive) "● متصل الآن" else "○ غير نشط") +
+                            "    •    $link" + if (band.isNotBlank()) "    •    نطاق $band" else ""
+                        textSize = 12f
+                        setTextColor(if (isActive) Color.rgb(24, 130, 80) else muted)
+                        setPadding(0, dp(5), 0, dp(7))
+                    })
+                    item.addView(TextView(this@MainActivity).apply {
+                        text = "IP: $ip\nMAC: $mac"
+                        textSize = 12f
+                        setTextColor(ink)
+                    })
+                    target.addView(item)
+                }
+                target.addView(TextView(this@MainActivity).apply {
+                    text = "ملاحظة: هذه الصفحة للقراءة فقط حالياً. لم يتم تفعيل الحظر قبل التحقق من أمر الحظر الصحيح."
+                    textSize = 11f
+                    setTextColor(muted)
+                    setPadding(dp(4), dp(4), dp(4), dp(12))
+                })
+            }.onFailure { error ->
+                target.addView(TextView(this@MainActivity).apply {
+                    text = "تعذر تحميل الأجهزة: ${error.message}\nتأكد من اتصال الهاتف بالراوتر ومن تسجيل الدخول في التطبيق."
+                    textSize = 13f
+                    setTextColor(Color.rgb(170, 55, 55))
+                    setPadding(dp(8), dp(12), dp(8), dp(12))
+                })
+            }
+        }
     }
 
     private fun cellularPage() {
