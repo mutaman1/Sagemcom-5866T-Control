@@ -429,6 +429,7 @@ class MainActivity : Activity() {
             scope.launch {
                 val value = withContext(Dispatchers.IO) {
                     val paths = listOf(
+                        "/api/v1/device/features",
                         "/api/v1/cellular/network_type",
                         "/api/v1/cellular/interface",
                         "/api/v1/cellular/interface_5g",
@@ -482,18 +483,13 @@ class MainActivity : Activity() {
         val ca = card()
         ca.addView(sectionTitle("دمج الترددات (Carrier Aggregation)"))
         ca.addView(TextView(this).apply {
-            text = "قراءة حالة CA لا تعني القدرة على فرض تجميع يدوي. الفحص يختبر مسارات قراءة محتملة فقط، ولا يرسل أي أمر تغيير."
+            text = "مسارات CA التي جرى اختبارها أعادت HTTP 404 على هذا الـ Firmware؛ لذلك أوقفنا تكرارها. هذا لا يثبت أن الراوتر لا يدعم CA، ولا توجد حالياً طريقة موثقة لفرض الدمج."
             textSize = 13f
             setTextColor(ink)
             setPadding(0, dp(8), 0, dp(8))
         })
-        ca.addView(action("فحص حالة دمج الترددات CA") {
-            probeRouterApis("تشخيص Carrier Aggregation", listOf(
-                "/api/v1/cellular/carrier_aggregation",
-                "/api/v1/cellular/interface/carrier_aggregation",
-                "/api/v1/cellular/interface_5g/carrier_aggregation",
-                "/api/v1/cellular/aggregation"
-            ))
+        ca.addView(action("قراءة إمكانيات الجهاز وميزة 5G") {
+            probeRouterApis("إمكانيات الجهاز", listOf("/api/v1/device/features"))
         })
         content.addView(ca)
     }
@@ -861,6 +857,7 @@ class MainActivity : Activity() {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 val paths = listOf(
+                    "/api/v1/device/features",
                     "/api/v1/cellular/network_type",
                     "/api/v1/cellular/interface",
                     "/api/v1/cellular/interface_5g",
