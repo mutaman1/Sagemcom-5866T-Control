@@ -465,19 +465,35 @@ class MainActivity : Activity() {
             setPadding(0, dp(8), 0, dp(8))
         })
         bands.addView(TextView(this).apply {
-            text = "قفل الترددات: غير مفعّل حتى توثيق أمر الكتابة الصحيح."
+            text = "قفل الترددات يحتاج معرفة أمر الكتابة الفعلي في Firmware هذا الراوتر. الفحص التالي يقرأ واجهات النطاق فقط ولا يغير أي إعداد."
             textSize = 12f
             setTextColor(Color.rgb(170, 90, 30))
+        })
+        bands.addView(action("فحص واجهات النطاق وقفل التردد") {
+            probeRouterApis("تشخيص النطاقات", listOf(
+                "/api/v1/cellular/band",
+                "/api/v1/cellular/interface/band",
+                "/api/v1/cellular/interface/band_lock",
+                "/api/v1/cellular/interface_5g/band"
+            ))
         })
         content.addView(bands)
 
         val ca = card()
         ca.addView(sectionTitle("دمج الترددات (Carrier Aggregation)"))
         ca.addView(TextView(this).apply {
-            text = "لن نعرض حالة تجميع وهمية. ستظهر حالة CA والترددات المجمّعة عندما تتوفر حقولها في استجابة الراوتر؛ ولم يتم تأكيد أمر لتغييرها يدوياً."
+            text = "قراءة حالة CA لا تعني القدرة على فرض تجميع يدوي. الفحص يختبر مسارات قراءة محتملة فقط، ولا يرسل أي أمر تغيير."
             textSize = 13f
             setTextColor(ink)
-            setPadding(0, dp(8), 0, 0)
+            setPadding(0, dp(8), 0, dp(8))
+        })
+        ca.addView(action("فحص حالة دمج الترددات CA") {
+            probeRouterApis("تشخيص Carrier Aggregation", listOf(
+                "/api/v1/cellular/carrier_aggregation",
+                "/api/v1/cellular/interface/carrier_aggregation",
+                "/api/v1/cellular/interface_5g/carrier_aggregation",
+                "/api/v1/cellular/aggregation"
+            ))
         })
         content.addView(ca)
     }
@@ -555,6 +571,13 @@ class MainActivity : Activity() {
         dns.addView(fieldLabel("DNS الثانوي IPv6"))
         dns.addView(input("مثال: 2001:4860:4860::8888", ""))
         dns.addView(statusLine("حفظ DNS", "غير مفعّل قبل توثيق طلب الكتابة", false))
+        dns.addView(action("فحص إعداد DNS الحالي") {
+            probeRouterApis("تشخيص DNS", listOf(
+                "/api/v1/dns/ipv4",
+                "/api/v1/dns",
+                "/api/v1/dhcp"
+            ))
+        })
         content.addView(dns)
 
         val test = card()
@@ -582,6 +605,14 @@ class MainActivity : Activity() {
         })
         devices.addView(action("عرض الأجهزة المتصلة") { showPage("الأجهزة") })
         devices.addView(statusLine("حظر جهاز / فك الحظر", "غير مفعّل: أمر الحظر غير موثق", false))
+        devices.addView(action("فحص واجهات حظر الأجهزة") {
+            probeRouterApis("تشخيص حظر الأجهزة", listOf(
+                "/api/v1/access-control",
+                "/api/v1/access_control",
+                "/api/v1/mac-filter",
+                "/api/v1/wireless/access-control"
+            ))
+        })
         content.addView(devices)
 
         val access = card()
@@ -784,6 +815,38 @@ class MainActivity : Activity() {
                 }
             }
             statusTextSafe(result)
+        }
+    }
+
+    // Safe, read-only endpoint checks. These requests never modify router settings.
+    private fun probeRouterApis(title: String, paths: List<String>) {
+        val output = TextView(this).apply {
+            text = "جارٍ فحص واجهات القراءة فقط..."
+            textSize = 12f
+            setTextColor(ink)
+            setPadding(dp(10), dp(12), dp(10), dp(12))
+        }
+        val panel = card().apply {
+            addView(sectionTitle(title))
+            addView(output)
+        }
+        content.addView(panel)
+        scope.launch {
+            val report = withContext(Dispatchers.IO) {
+                buildString {
+                    paths.forEach { path ->
+                        append("\\n--- ").append(path).append(" ---\\n")
+                        try {
+                            val (code, body) = get(path)
+                            append("HTTP ").append(code).append("\\n")
+                            append(formatResponse(body).take(1400)).append("\\n")
+                        } catch (error: Exception) {
+                            append("خطأ اتصال: ").append(error.message).append("\\n")
+                        }
+                    }
+                }
+            }
+            output.text = report
         }
     }
 
