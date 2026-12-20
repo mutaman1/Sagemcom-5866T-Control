@@ -15,6 +15,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -27,6 +28,7 @@ class MainActivity : Activity() {
     private lateinit var password: EditText
     private var currentPage = "الرئيسية"
     @Volatile private var routerSessionReady = false
+    private val loginInProgress = AtomicBoolean(false)
     private var connectionResult: TextView? = null
 
     private val navy = Color.rgb(18, 39, 66)
@@ -677,18 +679,30 @@ class MainActivity : Activity() {
             connectionResult?.text = "أدخل اسم المستخدم وكلمة المرور."
             return
         }
+        // Prevent rapid repeated submissions, which can trigger the router's HTTP 429 lockout.
+        if (!loginInProgress.compareAndSet(false, true)) {
+            connectionResult?.text = "تسجيل الدخول جارٍ بالفعل؛ انتظر انتهاء المحاولة الحالية."
+            return
+        }
         connectionResult?.text = "جارٍ تسجيل الدخول..."
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val (code, body) = postForm("/api/v1/login", mapOf("login" to user, "password" to pass))
-                    routerSessionReady = code in 200..299
-                    if (routerSessionReady) "تم قبول تسجيل الدخول: HTTP $code"
-                    else "فشل تسجيل الدخول: HTTP $code - " + body.take(300)
-                }.getOrElse {
-                    routerSessionReady = false
-                    "تعذر تسجيل الدخول: " + it.message
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val (code, body) = postForm("/api/v1/login", mapOf("login" to user, "password" to pass))
+                        routerSessionReady = code in 200..299
+                        when {
+                            code == 429 -> "رفض الراوتر المحاولة مؤقتاً (HTTP 429). لا تعاود المحاولة الآن؛ انتظر انتهاء الحظر."
+                            routerSessionReady -> "استجاب الراوتر بنجاح لطلب تسجيل الدخول (HTTP $code). تحقق من فحص المصادقة قبل تنفيذ أوامر الإدارة."
+                            else -> "فشل تسجيل الدخول: HTTP $code - " + body.take(300)
+                        }
+                    }.getOrElse {
+                        routerSessionReady = false
+                        "تعذر تسجيل الدخول: " + it.message
+                    }
                 }
+            } finally {
+                loginInProgress.set(false)
             }
             if (currentPage == "الاتصال") connectionResult?.text = result
             statusTextSafe(result)
