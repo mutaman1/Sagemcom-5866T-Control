@@ -614,6 +614,22 @@ class MainActivity : Activity() {
             runInternetPing(pingHost.text.toString(), pingCount.text.toString(), pingResult)
         })
         test.addView(pingResult)
+
+        test.addView(fieldLabel("عدد قفزات Traceroute (1 إلى 30)"))
+        val traceHops = input("عدد القفزات", "10").apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+        test.addView(traceHops)
+        val traceResult = TextView(this).apply {
+            text = "لم يبدأ Traceroute بعد."
+            textSize = 13f
+            setTextColor(ink)
+            setPadding(0, dp(10), 0, dp(8))
+        }
+        test.addView(action("بدء Traceroute") {
+            runInternetTraceroute(pingHost.text.toString(), traceHops.text.toString(), traceResult)
+        })
+        test.addView(traceResult)
         test.addView(action("قياس استجابة الراوتر (HTTP)") { measureRouterLatency() })
         test.addView(statusLine("اختبار سرعة التنزيل والرفع", "غير متاح: لا يوجد خادم اختبار مدمج", false))
         content.addView(test)
@@ -881,6 +897,81 @@ class MainActivity : Activity() {
                     }
                     throw IllegalStateException("انتهت مهلة انتظار نتيجة Ping. آخر استجابة:\n" + formatResponse(lastBody).take(900))
                 }.getOrElse { "فشل اختبار Ping: " + (it.message ?: "خطأ غير معروف") }
+            }
+            if (currentPage == "الإنترنت") output.text = result
+        }
+    }
+
+    private fun runInternetTraceroute(destination: String, hopsText: String, output: TextView) {
+        val target = destination.trim()
+        val hops = hopsText.trim().toIntOrNull()
+        if (target.isBlank()) {
+            output.text = "أدخل عنوان IP أو اسم نطاق."
+            return
+        }
+        if (hops == null || hops !in 1..30) {
+            output.text = "عدد القفزات يجب أن يكون بين 1 و30."
+            return
+        }
+        if (!routerSessionReady) {
+            output.text = "سجّل الدخول إلى الراوتر أولاً من قسم الاتصال."
+            return
+        }
+        output.text = "جارٍ إعداد Traceroute إلى $target ..."
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val config = JSONObject()
+                        .put("host", target)
+                        .put("maxHopCount", hops)
+                        .put("interface", "WAN")
+                    val (configCode, configBody) = putJson("/api/v1/internet_utilities/traceroute_config", config)
+                    if (configCode !in 200..299) {
+                        throw IllegalStateException("رفض إعداد Traceroute: HTTP $configCode - " + configBody.take(400))
+                    }
+                    val (startCode, startBody) = putJson(
+                        "/api/v1/internet_utilities/traceroute",
+                        JSONObject().put("requested", true)
+                    )
+                    if (startCode !in 200..299) {
+                        throw IllegalStateException("تعذر بدء Traceroute: HTTP $startCode - " + startBody.take(400))
+                    }
+                    var lastBody = ""
+                    repeat(60) {
+                        val (readCode, body) = get("/api/v1/internet_utilities/traceroute")
+                        lastBody = body
+                        if (readCode !in 200..299) {
+                            throw IllegalStateException("تعذر قراءة نتيجة Traceroute: HTTP $readCode - " + body.take(300))
+                        }
+                        val root = JSONTokener(body).nextValue()
+                        val first = when (root) {
+                            is JSONArray -> root.optJSONObject(0)
+                            is JSONObject -> root
+                            else -> null
+                        }
+                        val state = first?.optString("diagnosticsState", "").orEmpty()
+                        if (state.equals("completed", true) || state.equals("complete", true)) {
+                            val hopsArray = first?.optJSONArray("routeHops")
+                            val lines = mutableListOf("Traceroute إلى $target — الحد الأقصى $hops قفزات")
+                            if (hopsArray != null) {
+                                for (i in 0 until hopsArray.length()) {
+                                    val hop = hopsArray.optJSONObject(i) ?: continue
+                                    val hostName = hop.optString("host", "*")
+                                    val address = hop.optString("hostAddress", "*")
+                                    val rtt = hop.opt("RTTimes")?.toString()?.takeIf { it.isNotBlank() } ?: "*"
+                                    lines.add("${i + 1}. $hostName  [$address]  RTT: $rtt")
+                                }
+                            }
+                            if (lines.size == 1) lines.add("اكتمل الاختبار، لكن الراوتر لم يُرجع تفاصيل القفزات.")
+                            return@runCatching lines.joinToString("\\n")
+                        }
+                        if (state.contains("error", true) || state.contains("cancel", true)) {
+                            throw IllegalStateException("انتهى Traceroute بحالة $state: " + formatResponse(body).take(700))
+                        }
+                        Thread.sleep(1000)
+                    }
+                    throw IllegalStateException("انتهت مهلة انتظار Traceroute. آخر استجابة:\\n" + formatResponse(lastBody).take(900))
+                }.getOrElse { "فشل Traceroute: " + (it.message ?: "خطأ غير معروف") }
             }
             if (currentPage == "الإنترنت") output.text = result
         }
