@@ -106,7 +106,7 @@ class MainActivity : Activity() {
         main.addView(header)
 
         val scroller = ScrollView(this).apply {
-            fillViewport = true
+            isFillViewport = true
             isVerticalScrollBarEnabled = true
         }
         content = LinearLayout(this).apply {
