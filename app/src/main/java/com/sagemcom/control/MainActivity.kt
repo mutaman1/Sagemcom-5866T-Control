@@ -650,7 +650,7 @@ class MainActivity : Activity() {
         val warning = card()
         warning.addView(sectionTitle("حالة تسجيل الدخول"))
         warning.addView(TextView(this).apply {
-            text = "فحص الاتصال لا يعني تسجيل الدخول. واجهات الراوتر أعادت سابقاً HTTP 401 وHTTP 429؛ لذلك التطبيق لا يكرر محاولات الدخول تلقائياً ولا يخاطر بحظر الحساب."
+            text = "فحص الاتصال لا يسجل الدخول. اضغط تسجيل الدخول يدوياً مرة واحدة فقط؛ إذا ظهر HTTP 429 فتوقف وانتظر انتهاء الحظر قبل أي محاولة أخرى."
             textSize = 13f
             setTextColor(ink)
         })
