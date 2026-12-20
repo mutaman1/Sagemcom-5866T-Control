@@ -56,83 +56,120 @@ class MainActivity : Activity() {
     }
 
     private fun buildShell() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        val root = FrameLayout(this).apply {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             setBackgroundColor(pale)
         }
-        val sidebarScroll = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(112), -1)
-            setBackgroundColor(navy)
-        }
-        val sidebar = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(18), dp(8), dp(14))
-        }
-        sidebar.addView(TextView(this).apply {
-            text = "S\n"
-            textSize = 27f
-            gravity = Gravity.CENTER
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            background = shape(blue, 18)
-            layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)).apply { gravity = Gravity.CENTER }
-        })
-        sidebar.addView(TextView(this).apply {
-            text = "SAGEMCOM"
-            textSize = 10f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setPadding(0, dp(10), 0, dp(18))
-        })
-        val items = listOf("الرئيسية", "الاتصال", "Wi-Fi", "الأجهزة", "4G / 5G", "الإنترنت", "الأمان", "النظام")
-        items.forEach { item ->
-            val b = TextView(this).apply {
-                text = item
-                textSize = 11f
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                setPadding(dp(3), dp(13), dp(3), dp(13))
-                background = shape(Color.TRANSPARENT, 12)
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { showPage(item) }
-            }
-            sidebar.addView(b)
-        }
-        sidebarScroll.addView(sidebar)
-        root.addView(sidebarScroll)
 
         val main = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(14), dp(14), dp(10))
+            setPadding(dp(14), dp(10), dp(14), dp(8))
+            setBackgroundColor(pale)
         }
+
         val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(4), 0, dp(12))
+        }
+        val menuButton = TextView(this).apply {
+            text = "☰"
+            textSize = 25f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = shape(navy, 12)
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply {
+                marginEnd = dp(12)
+            }
+        }
+        val titleBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
         }
         pageTitle = TextView(this).apply {
             text = "الرئيسية"
-            textSize = 23f
+            textSize = 21f
             setTypeface(null, Typeface.BOLD)
             setTextColor(navy)
         }
-        header.addView(pageTitle)
-        header.addView(TextView(this).apply {
+        titleBox.addView(pageTitle)
+        titleBox.addView(TextView(this).apply {
             text = "إدارة راوتر F@st 5866T 5G"
-            textSize = 12f
+            textSize = 11f
             setTextColor(muted)
-            setPadding(0, dp(4), 0, 0)
+            setPadding(0, dp(3), 0, 0)
         })
+        header.addView(menuButton)
+        header.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
         main.addView(header)
-        val scroller = ScrollView(this)
+
+        val scroller = ScrollView(this).apply {
+            fillViewport = true
+            isVerticalScrollBarEnabled = true
+        }
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(2), 0, dp(18))
         }
         scroller.addView(content)
         main.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(main, LinearLayout.LayoutParams(0, -1, 1f))
+        root.addView(main, FrameLayout.LayoutParams(-1, -1))
+
+        val dim = View(this).apply {
+            setBackgroundColor(0x77000000.toInt())
+            visibility = View.GONE
+            isClickable = true
+        }
+        val drawerScroll = ScrollView(this).apply {
+            setBackgroundColor(navy)
+            visibility = View.GONE
+            elevation = dp(12).toFloat()
+        }
+        val drawer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(22), dp(14), dp(18))
+        }
+        drawer.addView(TextView(this).apply {
+            text = "SAGEMCOM"
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(8), 0, dp(24))
+        })
+        val items = listOf("الرئيسية", "الاتصال", "Wi-Fi", "الأجهزة", "4G / 5G", "الإنترنت", "الأمان", "النظام")
+        items.forEach { item ->
+            val entry = TextView(this).apply {
+                text = item
+                textSize = 15f
+                gravity = Gravity.CENTER_VERTICAL
+                setTextColor(Color.WHITE)
+                setPadding(dp(14), dp(15), dp(14), dp(15))
+                background = shape(Color.TRANSPARENT, 12)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    drawerScroll.visibility = View.GONE
+                    dim.visibility = View.GONE
+                    showPage(item)
+                }
+            }
+            drawer.addView(entry)
+        }
+        drawerScroll.addView(drawer)
+        dim.setOnClickListener {
+            drawerScroll.visibility = View.GONE
+            dim.visibility = View.GONE
+        }
+        menuButton.setOnClickListener {
+            val opening = drawerScroll.visibility != View.VISIBLE
+            drawerScroll.visibility = if (opening) View.VISIBLE else View.GONE
+            dim.visibility = if (opening) View.VISIBLE else View.GONE
+        }
+        root.addView(dim, FrameLayout.LayoutParams(-1, -1))
+        root.addView(drawerScroll, FrameLayout.LayoutParams(dp(260), -1, Gravity.RIGHT))
         setContentView(root)
     }
 
