@@ -682,27 +682,60 @@ class MainActivity : Activity() {
         content.addView(wan)
 
         val dns = card()
-        dns.addView(sectionTitle("خوادم DNS"))
-        dns.addView(fieldLabel("وضع DNS"))
-        dns.addView(input("تلقائي من المزود / يدوي", ""))
+        dns.addView(sectionTitle("خوادم DNS — IPv4"))
+        dns.addView(TextView(this).apply { text = "قراءة وحفظ DNS عبر واجهة الراوتر الموثقة. غيّر الإعداد فقط إذا كنت تعرف عناوين الخوادم المطلوبة."; textSize = 12f; setTextColor(muted); setPadding(0, dp(6), 0, dp(8)) })
+        val dnsEnabled = Switch(this).apply { text = "استخدام DNS يدوي"; setTextColor(ink); textSize = 14f }
+        dns.addView(dnsEnabled)
         dns.addView(fieldLabel("DNS الأساسي IPv4"))
-        dns.addView(input("1.1.1.1", ""))
+        val primaryDns = input("مثال: 1.1.1.1", "")
+        dns.addView(primaryDns)
         dns.addView(fieldLabel("DNS الثانوي IPv4"))
-        dns.addView(input("8.8.8.8", ""))
-        dns.addView(fieldLabel("DNS الأساسي IPv6"))
-        dns.addView(input("مثال: 2606:4700:4700::1111", ""))
-        dns.addView(fieldLabel("DNS الثانوي IPv6"))
-        dns.addView(input("مثال: 2001:4860:4860::8888", ""))
-        dns.addView(statusLine("حفظ DNS", "غير مفعّل قبل توثيق طلب الكتابة", false))
-        dns.addView(action("فحص إعداد DNS الحالي") {
-            probeRouterApis("تشخيص DNS", listOf(
-                "/api/v1/dns/ipv4",
-                "/api/v1/dns",
-                "/api/v1/dhcp"
-            ))
+        val secondaryDns = input("مثال: 8.8.8.8", "")
+        dns.addView(secondaryDns)
+        val dnsResult = TextView(this).apply { text = "لم تتم قراءة الإعدادات بعد."; textSize = 12f; setTextColor(muted); setPadding(0, dp(8), 0, dp(6)) }
+        dns.addView(action("قراءة DNS الحالي") {
+            if (!routerSessionReady) { dnsResult.text = "سجّل الدخول أولاً من قسم الاتصال."; return@action }
+            dnsResult.text = "جارٍ قراءة DNS..."
+            scope.launch {
+                val outcome = withContext(Dispatchers.IO) { runCatching {
+                    val pair = get("/api/v1/dns/ipv4")
+                    if (pair.first !in 200..299) error("HTTP " + pair.first + ": " + pair.second.take(300))
+                    val root = JSONTokener(pair.second).nextValue()
+                    val first = if (root is JSONArray) root.optJSONObject(0) else root as? JSONObject
+                    val staticDns = first?.optJSONObject("DNS")?.optJSONArray("static")?.optJSONObject(0) ?: error("DNS.static غير موجود")
+                    val enabled = staticDns.optString("enable").equals("true", true) || staticDns.optString("enable") == "1"
+                    Triple(enabled, staticDns.optString("primary", ""), staticDns.optString("secondary", ""))
+                } }
+                if (currentPage == "الإنترنت") outcome.onSuccess { v -> dnsEnabled.isChecked = v.first; primaryDns.setText(v.second); secondaryDns.setText(v.third); dnsResult.text = if (v.first) "DNS اليدوي مفعّل." else "DNS اليدوي متوقف؛ الراوتر يستخدم DNS المزود." }
+                    .onFailure { e -> dnsResult.text = "فشلت القراءة: " + (e.message ?: "خطأ") }
+            }
         })
+        dns.addView(action("حفظ DNS") {
+            if (!routerSessionReady) { dnsResult.text = "سجّل الدخول أولاً."; return@action }
+            val p4 = primaryDns.text.toString().trim()
+            val s4 = secondaryDns.text.toString().trim()
+            fun validIpv4(v: String): Boolean {
+                val parts = v.split(".")
+                return parts.size == 4 && parts.all { part -> val n = part.toIntOrNull(); n != null && n in 0..255 && part.isNotEmpty() && (part.length == 1 || !part.startsWith("0")) }
+            }
+            if (dnsEnabled.isChecked && (!validIpv4(p4) || !validIpv4(s4))) { dnsResult.text = "أدخل عنواني IPv4 صحيحين."; return@action }
+            android.app.AlertDialog.Builder(this).setTitle("تأكيد تغيير DNS")
+                .setMessage(if (dnsEnabled.isChecked) "سيتم تطبيق خادمي DNS المدخلين. قد يؤدي إدخال عناوين خاطئة إلى تعذر فتح المواقع." else "سيتم إيقاف DNS اليدوي والعودة إلى DNS المزود.")
+                .setNegativeButton("إلغاء", null).setPositiveButton("تأكيد") { _, _ ->
+                    dnsResult.text = "جارٍ حفظ الإعداد..."
+                    scope.launch {
+                        val message = withContext(Dispatchers.IO) { runCatching {
+                            val payload = JSONObject().put("enable", if (dnsEnabled.isChecked) 1 else 0).put("primary", p4).put("secondary", s4)
+                            val pair = putJson("/api/v1/dns/ipv4", payload)
+                            if (pair.first !in 200..299) error("HTTP " + pair.first + ": " + pair.second.take(300))
+                            "قبل الراوتر طلب الحفظ (HTTP " + pair.first + "). اضغط قراءة DNS للتأكد من القيم."
+                        }.getOrElse { "فشل الحفظ: " + (it.message ?: "خطأ غير معروف") } }
+                        if (currentPage == "الإنترنت") dnsResult.text = message
+                    }
+                }.show()
+        })
+        dns.addView(dnsResult)
         content.addView(dns)
-
         val test = card()
         test.addView(sectionTitle("اختبار Ping للإنترنت"))
         test.addView(TextView(this).apply {
