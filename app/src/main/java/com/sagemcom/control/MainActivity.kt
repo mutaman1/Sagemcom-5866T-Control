@@ -1568,13 +1568,12 @@ class MainActivity : Activity() {
                     "B" + (it.groupValues[1].ifBlank { it.groupValues[2] })
                 }
             }
-        // This firmware exposes BandInfo as a numeric channel-like value (e.g. 1750).
-        // Convert only values that fall in a recognized LTE EARFCN range; unknown values stay raw.
-        val bandInfoBands = valuesFor("bandinfo", "pccbandinfo", "scc1bandinfo", "scc2bandinfo")
-            .mapNotNull { it.toIntOrNull()?.let { number -> lteBandFromEarfcn(number) } }
+        // BandInfo is not documented as EARFCN on this firmware.
+        // Never infer B1/B3 from a bare numeric BandInfo value (for example 1750).
+        // Convert only fields explicitly named EARFCN/ARFCN.
         val earfcnBands = entries.filter { (key, _) -> key.contains("earfcn") || key == "arfcn" }
             .mapNotNull { (_, value) -> value.toIntOrNull()?.let { lteBandFromEarfcn(it) } }
-        val bandNames = (directBands + bandInfoBands + earfcnBands).distinct()
+        val bandNames = (directBands + earfcnBands).distinct()
         if (bandNames.isNotEmpty()) {
             out.append("نطاقات LTE المكتشفة: ").append(bandNames.joinToString(" + ")).append('\n')
         } else {
