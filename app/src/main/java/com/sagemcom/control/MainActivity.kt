@@ -726,11 +726,25 @@ class MainActivity : Activity() {
                 withContext(Dispatchers.IO) {
                     runCatching {
                         val (code, body) = postForm("/api/v1/login", mapOf("login" to user, "password" to pass))
-                        routerSessionReady = code in 200..299
-                        when {
-                            code == 429 -> "رفض الراوتر المحاولة مؤقتاً (HTTP 429). لا تعاود المحاولة الآن؛ انتظر انتهاء الحظر."
-                            routerSessionReady -> "استجاب الراوتر بنجاح لطلب تسجيل الدخول (HTTP $code). تحقق من فحص المصادقة قبل تنفيذ أوامر الإدارة."
-                            else -> "فشل تسجيل الدخول: HTTP $code - " + body.take(300)
+                        if (code == 429) {
+                            routerSessionReady = false
+                            "رفض الراوتر المحاولة مؤقتاً (HTTP 429). لا تعاود المحاولة الآن؛ انتظر انتهاء الحظر."
+                        } else if (code in 200..299) {
+                            // A successful login POST alone is not proof that the router
+                            // accepted and retained an authenticated session. Verify it
+                            // using the router's observed read-only authentication endpoint.
+                            val (authCode, authBody) = get("/api/v1/authenticated")
+                            val authRejected = authBody.contains("\\"code\\"\\s*:\\s*\\"401\\"".toRegex()) ||
+                                authBody.contains("requires authentication", ignoreCase = true)
+                            routerSessionReady = authCode in 200..299 && !authRejected
+                            if (routerSessionReady) {
+                                "تم تسجيل الدخول والتحقق من الجلسة بنجاح (HTTP $code / المصادقة HTTP $authCode)."
+                            } else {
+                                "استجاب طلب الدخول (HTTP $code)، لكن لم تثبت جلسة المصادقة (HTTP $authCode). لن تُرسل أوامر الإدارة."
+                            }
+                        } else {
+                            routerSessionReady = false
+                            "فشل تسجيل الدخول: HTTP $code - " + body.take(300)
                         }
                     }.getOrElse {
                         routerSessionReady = false
