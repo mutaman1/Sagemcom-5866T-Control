@@ -62,3 +62,51 @@ A 5G feature flag being enabled does not prove that 5G is connected. Likewise, a
 4. Distinguish router reachability latency from an actual WAN ping test.
 5. Do not label network mode selection as band locking or carrier aggregation.
 6. Before implementing a new write operation, identify its exact route, HTTP method, payload, and success response from the matching firmware UI or a controlled, reversible test.
+
+
+## Additional REST write interfaces found in the GUI source
+
+The supplied `scripts.js` contains explicit REST service methods for Wi-Fi, DNS, and Wi-Fi MAC filtering. These are stronger evidence than route names alone because the GUI code specifies the HTTP method and passes the request object.
+
+### Wi-Fi configuration
+
+| Purpose | Method | Path |
+|---|---|---|
+| Read combined Wi-Fi config | GET | `/api/v1/wireless` |
+| Read / save 2.4 GHz | GET / PUT | `/api/v1/wireless/24` |
+| Read / save 5 GHz | GET / PUT | `/api/v1/wireless/5` |
+| Read / save 2.4 GHz guest network | GET / PUT | `/api/v1/wireless/guest24` |
+| Read / save 5 GHz guest network | GET / PUT | `/api/v1/wireless/guest5` |
+| Read / save Wi-Fi WPS state | GET / PUT | `/api/v1/wireless/wps` |
+
+The GUI's `WiFi.save()` sends a PUT to the relevant radio endpoint. For guest networks it constructs a payload containing fields such as `ssid`, `enable`, `passphrase`, `security`, `status`, and `hidden`; it may also update the parent radio's `ssid`, `channel`, and `auto_channel_enable`. The exact accepted values and radio identifiers should be read from the live GET response before a save is implemented.
+
+### DNS
+
+- Read static IPv4 DNS: `GET /api/v1/dns/ipv4`
+- Save static IPv4 DNS: `PUT /api/v1/dns/ipv4`
+- Read DNS server information: `GET /api/v1/dns`
+
+The GUI service `DnsServerXswan.save()` converts `enable` to 1 or 0 and sends the supplied data object in a PUT to `/api/v1/dns/ipv4`. The exact primary/secondary field names should be taken from the live GET response, not guessed.
+
+### Wi-Fi MAC filter (device allow/block list)
+
+The GUI defines these REST operations:
+
+| Purpose | Method | Path |
+|---|---|---|
+| Read ACL mode and rules | GET | `/api/v1/wireless/acl` |
+| Change ACL mode | PUT | `/api/v1/wireless/acl` |
+| Add a MAC rule | POST | `/api/v1/wireless/acl/rules` |
+| Edit a MAC rule | PUT | `/api/v1/wireless/acl/rules/{id}` |
+| Remove a MAC rule | DELETE | `/api/v1/wireless/acl/rules/{id}` |
+
+The GUI controller explicitly maps ACL modes as follows:
+
+- `BLACKLIST` = `-1` (block listed devices)
+- `DISABLED` = `0` (filter disabled)
+- `WHITELIST` = `1` (allow only listed devices)
+
+For a new rule, the GUI posts `enable`, `device`, and `macaddress`. It uses the returned rule `id` for editing or deletion. This is a confirmed GUI-defined blocking mechanism, but the app should first GET the current ACL state and display the existing mode/rules. Enabling a blacklist or whitelist can affect connectivity, so require explicit confirmation and never enable WHITELIST by default.
+
+These source-derived methods still need a controlled verification against the live router before they are enabled in the Android app. A method in the GUI bundle is evidence of intended firmware support, not proof that every request will succeed for every account/firmware state.
