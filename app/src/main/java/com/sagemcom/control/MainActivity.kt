@@ -481,15 +481,28 @@ class MainActivity : Activity() {
         content.addView(bands)
 
         val ca = card()
-        ca.addView(sectionTitle("دمج الترددات (Carrier Aggregation)"))
+        ca.addView(sectionTitle("دمج الترددات (CA)"))
         ca.addView(TextView(this).apply {
-            text = "مسارات CA التي جرى اختبارها أعادت HTTP 404 على هذا الـ Firmware؛ لذلك أوقفنا تكرارها. هذا لا يثبت أن الراوتر لا يدعم CA، ولا توجد حالياً طريقة موثقة لفرض الدمج."
+            text = "هذا القسم يقرأ حالة المودم من الواجهات المؤكدة فقط. سيعرض بيانات الخلايا الثانوية أو حالة CA إذا كان Firmware يكشفها. تفعيل 5G في قائمة الميزات لا يعني أن CA يعمل الآن."
             textSize = 13f
             setTextColor(ink)
             setPadding(0, dp(8), 0, dp(8))
         })
-        ca.addView(action("قراءة إمكانيات الجهاز وميزة 5G") {
-            probeRouterApis("إمكانيات الجهاز", listOf("/api/v1/device/features"))
+        ca.addView(statusLine("ميزة 5G", "معلنة في device/features؛ اتصال 5G الفعلي يحتاج قراءة الواجهة", true))
+        ca.addView(statusLine("حالة CA", "غير مؤكدة حالياً؛ بيانات الواجهة السابقة لم تثبت وجود خلايا ثانوية", false))
+        ca.addView(action("قراءة حالة CA والخلايا من المودم") {
+            probeRouterApis("تشخيص CA من الواجهات المؤكدة", listOf(
+                "/api/v1/device/features",
+                "/api/v1/cellular/network_type",
+                "/api/v1/cellular/interface",
+                "/api/v1/cellular/interface_5g"
+            ))
+        })
+        ca.addView(TextView(this).apply {
+            text = "الإجبار اليدوي لدمج نطاقات غير متاح بعد: لم نعثر على أمر كتابة موثق لهذا الإصدار. اختيار نطاقات مفضلة لا يضمن أن شبكة Asiacell ستفعّل تركيبة CA؛ ذلك يعتمد أيضاً على دعم المودم والمحطة والتوليفة المتاحة."
+            textSize = 12f
+            setTextColor(Color.rgb(170, 90, 30))
+            setPadding(0, dp(8), 0, 0)
         })
         content.addView(ca)
     }
