@@ -601,69 +601,59 @@ class MainActivity : Activity() {
     }
 
     private fun wifiPage() {
-        content.addView(sectionTitle("إدارة الشبكة اللاسلكية"))
-        content.addView(infoCard(
-            "حالة التحكم",
-            "تم التحقق من واجهتي القراءة المنفصلتين 2.4GHz و5GHz. يتم عرض كلمة المرور مخفية، ولا تُرسل أي تغييرات قبل التحقق من بنية طلب الحفظ."
-        ))
+        content.addView(TextView(this).apply {
+            text = "إدارة الشبكة اللاسلكية"
+            textSize = 19f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(navy)
+            setPadding(dp(2), dp(4), dp(2), dp(10))
+        })
+        content.addView(infoCard("مركز Wi-Fi", "قراءة مباشرة من واجهتي 2.4 و5 GHz. تعرض الصفحة حالة كل نطاق والقناة وعرضها والمعيار والتشفير. لا يتم إرسال أي تغيير غير موثق إلى الراوتر."))
 
         fun renderBand(title: String, band: String, path: String) {
             val panel = card()
-            panel.addView(sectionTitle(title))
-            val details = TextView(this).apply {
-                text = "اضغط قراءة لجلب الإعدادات الحالية من الراوتر."
-                textSize = 13f
-                setTextColor(ink)
-                setPadding(0, dp(8), 0, dp(8))
-            }
+            val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            top.addView(sectionTitle(title), LinearLayout.LayoutParams(0, -2, 1f))
+            val state = TextView(this).apply { text = "لم تتم القراءة"; textSize = 11f; setTextColor(muted); setPadding(dp(8), dp(5), dp(8), dp(5)); background = shape(pale, 18) }
+            top.addView(state)
+            panel.addView(top)
+            val name = TextView(this).apply { text = "اسم الشبكة: —"; textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(ink); setPadding(0, dp(12), 0, dp(5)) }
+            panel.addView(name)
+            val details = TextView(this).apply { text = "اضغط تحديث لقراءة الإعدادات."; textSize = 13f; setTextColor(muted); setLineSpacing(dp(3).toFloat(), 1f); setPadding(0, dp(5), 0, dp(10)) }
             panel.addView(details)
-            panel.addView(action("قراءة إعدادات $band") {
-                if (!routerSessionReady) {
-                    details.text = "سجّل الدخول إلى الراوتر أولاً من قسم الاتصال."
-                } else {
-                    details.text = "جارٍ قراءة إعدادات $band..."
-                    scope.launch {
-                        val result = withContext(Dispatchers.IO) {
-                            runCatching {
-                                val (code, body) = get(path)
-                                if (code !in 200..299) error("HTTP $code: " + body.take(500))
-                                val root = JSONTokener(body).nextValue()
-                                val wireless = when (root) {
-                                    is JSONArray -> root.optJSONObject(0)?.optJSONObject("wireless")
-                                    is JSONObject -> root.optJSONObject("wireless")
-                                    else -> null
-                                } ?: error("استجابة الراوتر لا تحتوي على wireless")
-                                val radio = wireless.optJSONObject("radio")
-                                val ssidRoot = wireless.optJSONObject("ssid")
-                                val ssid = ssidRoot?.optJSONObject(band)
-                                val security = ssid?.optJSONObject("security")
-                                val enabled = ssid?.optBoolean("enable", false)
-                                val radioEnabled = radio?.optBoolean("enable", false)
-                                val channel = radio?.optString("channel", "غير متاح") ?: "غير متاح"
-                                val autoChannel = radio?.optBoolean("auto_channel_enable", false) ?: false
-                                val standard = radio?.optString("standard", "غير متاح") ?: "غير متاح"
-                                val width = radio?.optString("curr_oper_chan_bw", "غير متاح") ?: "غير متاح"
-                                val hidden = ssid?.optBoolean("hidden", false) ?: false
-                                val protocol = security?.optString("protocol", "غير متاح") ?: "غير متاح"
-                                val passwordSet = security?.optString("is_default_password_set", "غير معروف") ?: "غير معروف"
-                                val passphrase = security?.optString("passphrase", "").orEmpty()
-                                buildString {
-                                    append("الحالة: ").append(if (enabled == true && radioEnabled == true) "مفعّلة" else "غير مفعّلة / غير مؤكدة").append("\n")
-                                    append("اسم الشبكة: ").append(ssid?.optString("ssid", "غير متاح") ?: "غير متاح").append("\n")
-                                    append("القناة: ").append(channel).append(if (autoChannel) " (تلقائي)" else " (يدوي)").append("\n")
-                                    append("عرض القناة: ").append(width).append("\n")
-                                    append("المعيار: ").append(standard).append("\n")
-                                    append("إخفاء SSID: ").append(if (hidden) "نعم" else "لا").append("\n")
-                                    append("التشفير: ").append(protocol).append("\n")
-                                    append("كلمة المرور موجودة: ").append(if (passphrase.isNotBlank()) "نعم" else "غير معروضة").append("\n")
-                                    append("كلمة مرور افتراضية: ").append(passwordSet).append("\n")
-                                    append("الواجهـة: ").append(path)
-                                }
-                            }
-                        }
-                        if (currentPage == "Wi-Fi") {
-                            details.text = result.getOrElse { "تعذرت القراءة: ${it.message}" }
-                        }
+            panel.addView(action("تحديث " + band) {
+                if (!routerSessionReady) { details.text = "سجّل الدخول أولاً من قسم الاتصال."; return@action }
+                state.text = "جارٍ القراءة"
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) { runCatching {
+                        val pair = get(path)
+                        if (pair.first !in 200..299) error("HTTP " + pair.first + ": " + pair.second.take(300))
+                        val root = JSONTokener(pair.second).nextValue()
+                        val wireless = if (root is JSONArray) root.optJSONObject(0)?.optJSONObject("wireless") else (root as? JSONObject)?.optJSONObject("wireless")
+                        if (wireless == null) error("استجابة الراوتر لا تحتوي على wireless")
+                        val radio = wireless.optJSONObject("radio") ?: JSONObject()
+                        val ssid = wireless.optJSONObject("ssid")?.optJSONObject(band) ?: JSONObject()
+                        val sec = ssid.optJSONObject("security") ?: JSONObject()
+                        val active = ssid.optBoolean("enable", false) && radio.optBoolean("enable", false) && ssid.optString("ssid_status") == "UP"
+                        val channel = radio.optString("channel", "—")
+                        val auto = radio.optBoolean("auto_channel_enable", false)
+                        val width = radio.optString("curr_oper_chan_bw", "—")
+                        val standard = radio.optString("standard", "—")
+                        val protocol = sec.optString("protocol", "—")
+                        val channels = radio.optString("possible_channels", "غير معروضة")
+                        val networkName = ssid.optString("ssid", "غير متاح")
+                        val hidden = ssid.optBoolean("hidden", false)
+                        val passwordPresent = sec.optString("passphrase").isNotBlank()
+                        val report = "الحالة: " + (if (active) "مفعّلة" else "متوقفة / غير مؤكدة") + "\n" +
+                            "القناة: " + channel + (if (auto) " (تلقائي)" else " (يدوي)") + "\n" +
+                            "عرض القناة: " + width + "\n" + "المعيار: " + standard + "\n" +
+                            "التشفير: " + protocol + "\n" + "إخفاء اسم الشبكة: " + (if (hidden) "نعم" else "لا") + "\n" +
+                            "كلمة المرور: " + (if (passwordPresent) "موجودة ومخفية" else "غير متاحة") + "\n" + "القنوات المدعومة: " + channels
+                        Triple(networkName, report, active)
+                    } }
+                    if (currentPage == "Wi-Fi") {
+                        result.onSuccess { value -> name.text = "اسم الشبكة: " + value.first; details.text = value.second; state.text = if (value.third) "مفعّلة" else "تحقق مطلوب"; state.setTextColor(if (value.third) Color.rgb(24,130,80) else Color.rgb(170,90,30)) }
+                            .onFailure { err -> state.text = "فشل"; details.text = "تعذرت القراءة: " + (err.message ?: "خطأ غير معروف") }
                     }
                 }
             })
@@ -672,23 +662,9 @@ class MainActivity : Activity() {
 
         renderBand("شبكة 2.4 GHz", "24", "/api/v1/wireless/24")
         renderBand("شبكة 5 GHz", "5", "/api/v1/wireless/5")
-
-        val guest = card()
-        guest.addView(sectionTitle("شبكة الضيوف"))
-        guest.addView(TextView(this).apply {
-            text = "واجهات الضيوف موجودة في ملفات واجهة الراوتر، لكن لم نتحقق بعد من استجابة هذا الجهاز أو بنية الحفظ؛ لذلك لم نفعّل التعديل هنا."
-            textSize = 12f
-            setTextColor(muted)
-            setPadding(0, dp(8), 0, dp(4))
-        })
-        content.addView(guest)
-
-        content.addView(infoCard(
-            "الحفظ والتغيير",
-            "مصدر واجهة Sagemcom يشير إلى PUT على /api/v1/wireless/24 و/api/v1/wireless/5. نحتاج توثيق جسم الطلب الفعلي قبل تشغيل الحفظ حتى لا تتوقف الشبكة أو تتغير إعدادات غير مقصودة."
-        ))
+        content.addView(infoCard("لماذا لا يوجد زر حفظ؟", "ملفات الواجهة تشير إلى حفظ بعض إعدادات Wi-Fi عبر XPath القديم، وليس عبر REST الذي تستخدمه هذه النسخة. لن نفعّل تغيير SSID أو كلمة المرور أو القناة حتى نثبت واجهة الكتابة الفعلية لتجنب فقدان الاتصال."))
+        content.addView(infoCard("شبكة الضيوف وWPS", "المسارات موجودة في ملفات الواجهة، لكن لم يتم التحقق من استجابة هذه الوظائف على الراوتر؛ ستضاف بعد اختبارها."))
     }
-
     private fun internetPage() {
         content.addView(sectionTitle("إعدادات الإنترنت"))
         val wan = card()
