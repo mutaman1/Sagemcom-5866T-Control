@@ -458,6 +458,100 @@ class MainActivity : Activity() {
         intro.addView(result)
         content.addView(intro)
 
+        val modeCard = card()
+        modeCard.addView(sectionTitle("وضع الشبكة (API رسمي من الراوتر)"))
+        modeCard.addView(TextView(this).apply {
+            text = "هذه الخيارات تغيّر وضع الاتصال العام فقط، ولا تقفل نطاق LTE بعينه ولا تضمن تشغيل 5G أو CA."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(6), 0, dp(8))
+        })
+        val networkModeOptions = arrayOf("Auto", "Disable 5G/4G", "4G only")
+        val searchModeOptions = arrayOf("Auto", "Manual")
+        modeCard.addView(fieldLabel("وضع الشبكة"))
+        val networkModeSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, networkModeOptions)
+        }
+        modeCard.addView(networkModeSpinner)
+        modeCard.addView(fieldLabel("طريقة البحث عن الشبكة"))
+        val searchModeSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, searchModeOptions)
+        }
+        modeCard.addView(searchModeSpinner)
+        val modeStatus = TextView(this).apply {
+            text = "اضغط قراءة الإعدادات بعد تسجيل الدخول."
+            textSize = 12f
+            setTextColor(ink)
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        modeCard.addView(action("قراءة أوضاع الشبكة الحالية") {
+            if (!routerSessionReady) {
+                modeStatus.text = "سجّل الدخول إلى الراوتر أولاً."
+            } else {
+                modeStatus.text = "جارٍ قراءة الإعدادات..."
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val (modeCode, modeBody) = get("/api/v1/cellular/interface/network_mode")
+                            val (searchCode, searchBody) = get("/api/v1/cellular/interface/network_search_mode")
+                            if (modeCode !in 200..299 || searchCode !in 200..299) {
+                                error("فشل القراءة: network_mode HTTP $modeCode؛ network_search_mode HTTP $searchCode")
+                            }
+                            val modeRoot = JSONTokener(modeBody).nextValue()
+                            val searchRoot = JSONTokener(searchBody).nextValue()
+                            val mode = when (modeRoot) {
+                                is JSONObject -> modeRoot.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_mode", "Auto")
+                                is JSONArray -> modeRoot.optJSONObject(0)?.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_mode", "Auto")
+                                else -> "Auto"
+                            } ?: "Auto"
+                            val search = when (searchRoot) {
+                                is JSONObject -> searchRoot.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_search_mode", "Auto")
+                                is JSONArray -> searchRoot.optJSONObject(0)?.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_search_mode", "Auto")
+                                else -> "Auto"
+                            } ?: "Auto"
+                            mode to search
+                        }
+                    }
+                    if (currentPage == "4G / 5G") {
+                        result.onSuccess { (mode, search) ->
+                            networkModeSpinner.setSelection(networkModeOptions.indexOf(mode).coerceAtLeast(0))
+                            searchModeSpinner.setSelection(searchModeOptions.indexOf(search).coerceAtLeast(0))
+                            modeStatus.text = "القيم الحالية: network_mode=$mode | network_search_mode=$search"
+                        }.onFailure { modeStatus.text = "تعذر القراءة: ${it.message}" }
+                    }
+                }
+            }
+        })
+        modeCard.addView(action("حفظ وضع الشبكة") {
+            if (!routerSessionReady) {
+                modeStatus.text = "سجّل الدخول إلى الراوتر أولاً."
+            } else {
+                val selectedMode = networkModeOptions[networkModeSpinner.selectedItemPosition]
+                val selectedSearch = searchModeOptions[searchModeSpinner.selectedItemPosition]
+                modeStatus.text = "جارٍ تطبيق الإعدادات..."
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val (modeCode, modeBody) = putJson(
+                                "/api/v1/cellular/interface/network_mode",
+                                JSONObject().put("mode", selectedMode)
+                            )
+                            if (modeCode !in 200..299) error("رفض وضع الشبكة: HTTP $modeCode - ${modeBody.take(300)}")
+                            val (searchCode, searchBody) = putJson(
+                                "/api/v1/cellular/interface/network_search_mode",
+                                JSONObject().put("network_search_mode", selectedSearch)
+                            )
+                            if (searchCode !in 200..299) error("رفض طريقة البحث: HTTP $searchCode - ${searchBody.take(300)}")
+                            "تم إرسال وضعي الشبكة والبحث. أعد القراءة للتأكد من القيم."
+                        }
+                    }
+                    if (currentPage == "4G / 5G") modeStatus.text = result.getOrElse { "فشل الحفظ: ${it.message}" }
+                }
+            }
+        })
+        modeCard.addView(modeStatus)
+        content.addView(modeCard)
+
         val bands = card()
         bands.addView(sectionTitle("الترددات والنطاقات"))
         bands.addView(TextView(this).apply {
