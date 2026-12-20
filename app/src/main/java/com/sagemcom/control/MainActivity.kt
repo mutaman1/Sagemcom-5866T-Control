@@ -440,6 +440,48 @@ class MainActivity : Activity() {
     }
 
     private fun wifiPage() {
+        content.addView(sectionTitle("إدارة الشبكة اللاسلكية"))
+        content.addView(infoCard("حالة التحكم", "واجهة الإعدادات أصبحت مكتملة بصرياً. قراءة SSID والقناة وكلمة المرور وتطبيق التغييرات تتطلب مسارات API موثقة لهذا الـ Firmware؛ لن يتم إرسال تغييرات تخمينية."))
+
+        val band24 = card()
+        band24.addView(sectionTitle("شبكة 2.4 GHz"))
+        band24.addView(fieldLabel("اسم الشبكة (SSID)"))
+        val ssid24 = input("اسم شبكة 2.4 GHz", "")
+        band24.addView(ssid24)
+        band24.addView(fieldLabel("كلمة المرور"))
+        val pass24 = input("كلمة مرور 2.4 GHz", "", true)
+        band24.addView(pass24)
+        band24.addView(fieldLabel("القناة اللاسلكية"))
+        band24.addView(input("تلقائي أو رقم القناة", ""))
+        band24.addView(fieldLabel("عرض القناة"))
+        band24.addView(input("20 / 40 MHz", ""))
+        band24.addView(statusLine("القراءة والحفظ", "بانتظار توثيق API", false))
+        content.addView(band24)
+
+        val band5 = card()
+        band5.addView(sectionTitle("شبكة 5 GHz"))
+        band5.addView(fieldLabel("اسم الشبكة (SSID)"))
+        band5.addView(input("اسم شبكة 5 GHz", ""))
+        band5.addView(fieldLabel("كلمة المرور"))
+        band5.addView(input("كلمة مرور 5 GHz", "", true))
+        band5.addView(fieldLabel("القناة اللاسلكية"))
+        band5.addView(input("تلقائي أو رقم القناة", ""))
+        band5.addView(fieldLabel("عرض القناة"))
+        band5.addView(input("20 / 40 / 80 MHz", ""))
+        band5.addView(statusLine("القراءة والحفظ", "بانتظار توثيق API", false))
+        content.addView(band5)
+
+        val guest = card()
+        guest.addView(sectionTitle("شبكة الضيوف"))
+        guest.addView(fieldLabel("اسم شبكة الضيوف"))
+        guest.addView(input("Guest SSID", ""))
+        guest.addView(fieldLabel("كلمة مرور الضيوف"))
+        guest.addView(input("Guest password", "", true))
+        guest.addView(statusLine("تفعيل شبكة الضيوف", "غير متاح عبر API موثق", false))
+        content.addView(guest)
+
+        content.addView(infoCard("الحماية اللاسلكية", "الخيارات المطلوبة: WPA2 / WPA3، إخفاء اسم الشبكة، عزل العملاء، وجدولة Wi-Fi. لن نعرضها كإعدادات قابلة للحفظ قبل التحقق من دعم الراوتر لها."))
+    }
         val c = card()
         c.addView(sectionTitle("شبكة Wi-Fi"))
         c.addView(TextView(this).apply {
@@ -476,6 +518,48 @@ class MainActivity : Activity() {
     }
 
     private fun internetPage() {
+        content.addView(sectionTitle("إعدادات الإنترنت"))
+        val wan = card()
+        wan.addView(sectionTitle("اتصال الإنترنت"))
+        wan.addView(statusLine("حالة الاتصال", "تُقرأ من واجهة الراوتر بعد توثيق endpoint الخاص بها", false))
+        wan.addView(fieldLabel("نوع الاتصال"))
+        wan.addView(input("تلقائي / LTE / 5G", ""))
+        wan.addView(fieldLabel("اسم نقطة الوصول APN"))
+        wan.addView(input("مثال: internet", ""))
+        wan.addView(fieldLabel("اسم المستخدم APN"))
+        wan.addView(input("اسم المستخدم (إن وجد)", ""))
+        wan.addView(fieldLabel("كلمة مرور APN"))
+        wan.addView(input("كلمة المرور (إن وجدت)", "", true))
+        wan.addView(statusLine("تطبيق إعدادات APN", "غير مفعّل قبل توثيق طلب الكتابة", false))
+        content.addView(wan)
+
+        val dns = card()
+        dns.addView(sectionTitle("خوادم DNS"))
+        dns.addView(fieldLabel("وضع DNS"))
+        dns.addView(input("تلقائي من المزود / يدوي", ""))
+        dns.addView(fieldLabel("DNS الأساسي IPv4"))
+        dns.addView(input("1.1.1.1", ""))
+        dns.addView(fieldLabel("DNS الثانوي IPv4"))
+        dns.addView(input("8.8.8.8", ""))
+        dns.addView(fieldLabel("DNS الأساسي IPv6"))
+        dns.addView(input("مثال: 2606:4700:4700::1111", ""))
+        dns.addView(fieldLabel("DNS الثانوي IPv6"))
+        dns.addView(input("مثال: 2001:4860:4860::8888", ""))
+        dns.addView(statusLine("حفظ DNS", "غير مفعّل قبل توثيق طلب الكتابة", false))
+        content.addView(dns)
+
+        val test = card()
+        test.addView(sectionTitle("أدوات فحص الإنترنت"))
+        test.addView(TextView(this).apply {
+            text = "يمكن قياس زمن استجابة واجهة الراوتر من الصفحة الرئيسية. هذا ليس Ping إلى الإنترنت. اختبار سرعة التنزيل والرفع يحتاج خادم اختبار واتصالاً خارجياً، ولا توجد نتيجة سرعة حقيقية متاحة حالياً."
+            textSize = 13f
+            setTextColor(ink)
+            setPadding(0, dp(8), 0, dp(10))
+        })
+        test.addView(action("قياس استجابة الراوتر") { measureRouterLatency() })
+        test.addView(statusLine("اختبار سرعة الإنترنت", "غير متاح في هذا الإصدار", false))
+        content.addView(test)
+    }
         val c = card()
         c.addView(sectionTitle("الإنترنت وDNS وAPN"))
         c.addView(TextView(this).apply {
@@ -500,6 +584,38 @@ class MainActivity : Activity() {
     }
 
     private fun securityPage() {
+        content.addView(sectionTitle("الأمان وإدارة الوصول"))
+        val devices = card()
+        devices.addView(sectionTitle("الأجهزة المتصلة"))
+        devices.addView(TextView(this).apply {
+            text = "اعرض أسماء الأجهزة وعناوين IP وMAC وحالة الاتصال من قائمة الأجهزة. الحظر الفعلي يحتاج طلب API موثقاً."
+            textSize = 13f
+            setTextColor(ink)
+            setPadding(0, dp(8), 0, dp(10))
+        })
+        devices.addView(action("عرض الأجهزة المتصلة") { showPage("الأجهزة") })
+        devices.addView(statusLine("حظر جهاز / فك الحظر", "غير مفعّل: أمر الحظر غير موثق", false))
+        content.addView(devices)
+
+        val access = card()
+        access.addView(sectionTitle("حماية لوحة الإدارة"))
+        access.addView(fieldLabel("اسم مستخدم الإدارة"))
+        access.addView(input("admin", "admin"))
+        access.addView(fieldLabel("كلمة مرور الإدارة الجديدة"))
+        access.addView(input("كلمة مرور جديدة", "", true))
+        access.addView(fieldLabel("تأكيد كلمة المرور"))
+        access.addView(input("أعد إدخال كلمة المرور", "", true))
+        access.addView(statusLine("تغيير بيانات الإدارة", "غير مفعّل لتجنب تغيير غير قابل للاسترجاع", false))
+        content.addView(access)
+
+        val firewall = card()
+        firewall.addView(sectionTitle("خيارات الحماية"))
+        firewall.addView(statusLine("جدار الحماية", "حالة الراوتر غير مقروءة بعد", false))
+        firewall.addView(statusLine("قائمة السماح / الحظر MAC", "تحتاج API موثقاً", false))
+        firewall.addView(statusLine("WPS", "تحتاج API موثقاً", false))
+        firewall.addView(statusLine("العزل بين الأجهزة", "تحتاج API موثقاً", false))
+        content.addView(firewall)
+    }
         val c = card()
         c.addView(sectionTitle("الأمان والتحكم بالأجهزة"))
         c.addView(TextView(this).apply {
@@ -519,6 +635,27 @@ class MainActivity : Activity() {
     }
 
     private fun systemPage() {
+        content.addView(sectionTitle("النظام وصيانة الراوتر"))
+        val about = card()
+        about.addView(sectionTitle("معلومات الجهاز"))
+        about.addView(statusLine("الطراز", "Sagemcom F@st 5866T 5G", true))
+        about.addView(statusLine("Firmware", "SGJy100058 (المعلومة المتوفرة سابقاً)", true))
+        about.addView(statusLine("إصدار الواجهة", "5.37.5 (المعلومة المتوفرة سابقاً)", true))
+        about.addView(statusLine("عنوان الإدارة", "http://192.168.1.1", true))
+        about.addView(statusLine("اتصال التطبيق", "استخدم فحص الاتصال في الرئيسية", false))
+        content.addView(about)
+
+        val maintenance = card()
+        maintenance.addView(sectionTitle("الصيانة"))
+        maintenance.addView(statusLine("إعادة تشغيل الراوتر", "غير مفعّل حتى توثيق أمر الصيانة", false))
+        maintenance.addView(statusLine("إعادة ضبط المصنع", "غير مفعّل لحماية إعداداتك", false))
+        maintenance.addView(statusLine("تحديث Firmware", "لا يوجد ملف Firmware موثوق ومطابق للتحقق", false))
+        maintenance.addView(statusLine("نسخ احتياطي للإعدادات", "يتطلب endpoint وصيغة ملف موثّقين", false))
+        maintenance.addView(statusLine("استعادة نسخة احتياطية", "غير مفعّل", false))
+        content.addView(maintenance)
+
+        content.addView(infoCard("تنبيه مهم", "لا تثبّت Firmware غير مخصص تماماً للطراز ومراجعة العتاد والمنطقة. ملف خاطئ قد يعطّل الراوتر نهائياً."))
+    }
         val c = card()
         c.addView(sectionTitle("النظام ومعلومات الجهاز"))
         c.addView(TextView(this).apply {
@@ -754,6 +891,30 @@ class MainActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(12)
         }
+    }
+
+    private fun fieldLabel(value: String) = TextView(this).apply {
+        text = value
+        textSize = 12f
+        setTextColor(muted)
+        setPadding(0, dp(9), 0, dp(2))
+    }
+
+    private fun statusLine(label: String, value: String, positive: Boolean) = TextView(this).apply {
+        text = "$label: $value"
+        textSize = 12f
+        setTextColor(if (positive) Color.rgb(24, 130, 80) else Color.rgb(170, 90, 30))
+        setPadding(0, dp(7), 0, dp(3))
+    }
+
+    private fun infoCard(title: String, message: String): LinearLayout = card().apply {
+        addView(sectionTitle(title))
+        addView(TextView(this@MainActivity).apply {
+            text = message
+            textSize = 13f
+            setTextColor(ink)
+            setPadding(0, dp(7), 0, dp(2))
+        })
     }
 
     private fun sectionTitle(value: String) = TextView(this).apply {
