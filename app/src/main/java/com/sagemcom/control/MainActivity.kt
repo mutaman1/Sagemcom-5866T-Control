@@ -869,7 +869,7 @@ class MainActivity : Activity() {
             setText(value)
             textSize = 14f
             setSingleLine(true)
-            if (secret) inputType = android.text.InputType.TYPE_CLASS_TEXT
+            if (secret) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             setPadding(dp(10), dp(6), dp(10), dp(6))
         }
 
