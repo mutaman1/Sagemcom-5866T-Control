@@ -304,7 +304,7 @@ class MainActivity : Activity() {
             if (currentPage != "الأجهزة") return@launch
             target.removeAllViews()
             outcome.onSuccess { devices ->
-                val active = devices.count { it.optBoolean("active", false) }
+                val active = devices.count { isDeviceActive(it) }
                 val summary = card()
                 summary.addView(TextView(this@MainActivity).apply {
                     text = "إجمالي الأجهزة: ${devices.size}    نشطة: $active    غير نشطة: ${devices.size - active}"
@@ -327,7 +327,7 @@ class MainActivity : Activity() {
                     val band = device.opt("wireless")?.let {
                         if (it is JSONObject) it.optString("band", "") else ""
                     }.orEmpty()
-                    val isActive = device.optBoolean("active", false)
+                    val isActive = isDeviceActive(device)
                     val item = card()
                     item.addView(TextView(this@MainActivity).apply {
                         text = name
@@ -364,6 +364,33 @@ class MainActivity : Activity() {
                 })
             }
         }
+    }
+
+    // Router firmware may omit an explicit "active" flag and expose only DHCP lease time.
+    private fun isDeviceActive(device: JSONObject): Boolean {
+        val active = device.opt("active")
+        if (active != null && active != JSONObject.NULL) {
+            when (active) {
+                is Boolean -> return active
+                is Number -> return active.toInt() != 0
+                is String -> when (active.trim().lowercase()) {
+                    "true", "1", "yes", "connected", "online", "active" -> return true
+                    "false", "0", "no", "disconnected", "offline", "inactive" -> return false
+                }
+            }
+        }
+
+        val status = device.optString("status", "").trim().lowercase()
+        if (status in setOf("connected", "online", "active")) return true
+        if (status in setOf("disconnected", "offline", "inactive")) return false
+
+        val leaseValue = device.opt("lease")
+        val leaseSeconds = when (leaseValue) {
+            is Number -> leaseValue.toLong()
+            is String -> leaseValue.trim().toLongOrNull()
+            else -> null
+        }
+        return leaseSeconds != null && leaseSeconds > 0L
     }
 
     private fun cellularPage() {
