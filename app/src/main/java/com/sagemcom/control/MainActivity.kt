@@ -440,7 +440,7 @@ class MainActivity : Activity() {
                     )
                     buildString {
                         paths.forEach { p ->
-                            append("\\n").append(p).append("\\n")
+                            append("\n").append(p).append("\\n")
                             try {
                                 val (code, body) = get(p)
                                 append("HTTP ").append(code).append("\\n")
@@ -470,13 +470,11 @@ class MainActivity : Activity() {
             textSize = 12f
             setTextColor(Color.rgb(170, 90, 30))
         })
-        bands.addView(action("فحص واجهات النطاق وقفل التردد") {
-            probeRouterApis("تشخيص النطاقات", listOf(
-                "/api/v1/cellular/band",
-                "/api/v1/cellular/interface/band",
-                "/api/v1/cellular/interface/band_lock",
-                "/api/v1/cellular/interface_5g/band"
-            ))
+        bands.addView(TextView(this).apply {
+            text = "لم نثبت وجود واجهة قراءة أو كتابة لهذه الإعدادات في Firmware SGJy100058. لن نرسل مسارات تخمينية؛ إذا كشف الراوتر إعداداً رسمياً فسنربطه بعد التحقق."
+            textSize = 12f
+            setTextColor(Color.rgb(170, 90, 30))
+            setPadding(0, dp(8), 0, dp(4))
         })
         content.addView(bands)
 
@@ -614,13 +612,11 @@ class MainActivity : Activity() {
         })
         devices.addView(action("عرض الأجهزة المتصلة") { showPage("الأجهزة") })
         devices.addView(statusLine("حظر جهاز / فك الحظر", "غير مفعّل: أمر الحظر غير موثق", false))
-        devices.addView(action("فحص واجهات حظر الأجهزة") {
-            probeRouterApis("تشخيص حظر الأجهزة", listOf(
-                "/api/v1/access-control",
-                "/api/v1/access_control",
-                "/api/v1/mac-filter",
-                "/api/v1/wireless/access-control"
-            ))
+        devices.addView(TextView(this).apply {
+            text = "لم يتم تأكيد واجهة حظر الأجهزة في هذا الإصدار. الحظر وفك الحظر غير مفعّلين حتى نلتقط طلباً رسمياً من صفحة الراوتر."
+            textSize = 12f
+            setTextColor(Color.rgb(170, 90, 30))
+            setPadding(0, dp(8), 0, dp(4))
         })
         content.addView(devices)
 
@@ -844,7 +840,7 @@ class MainActivity : Activity() {
             val report = withContext(Dispatchers.IO) {
                 buildString {
                     paths.forEach { path ->
-                        append("\\n--- ").append(path).append(" ---\\n")
+                        append("\n--- ").append(path).append(" ---\n")
                         try {
                             val (code, body) = get(path)
                             append("HTTP ").append(code).append("\\n")
@@ -940,7 +936,7 @@ class MainActivity : Activity() {
             "النطاق / Band" to listOf("bandinfo", "band", "frequency_band"),
             "التردد" to listOf("earfcn", "arfcn", "frequency")
         )
-        val output = StringBuilder("ملخص حالة الشبكة\\n\\n")
+        val output = StringBuilder("ملخص حالة الشبكة\n\n")
         aliases.forEach { (label, keys) ->
             val matches = lines.mapNotNull { line ->
                 val split = line.split(":", limit = 2)
@@ -956,7 +952,7 @@ class MainActivity : Activity() {
                     normalized in setOf("-117", "-140", "-20", "unknown", "n/a", "null", "—", "")
                 }
                 if (usable.isEmpty()) {
-                    output.append(label).append(": غير متاح / قيمة افتراضية من الراوتر\\n")
+                    output.append(label).append(": غير متاح / قيمة افتراضية من الراوتر\n")
                 } else {
                     output.append(label).append(": ").append(usable.joinToString(" / ")).append(System.lineSeparator())
                 }
