@@ -641,7 +641,7 @@ class MainActivity : Activity() {
                         val standard = radio.optString("standard", "—")
                         val protocol = sec.optString("protocol", "—")
                         val channels = radio.optString("possible_channels", "غير معروضة")
-                        val networkName = ssid.optString("ssid", "غير متاح")
+                        val networkName = ssid.optString("ssid").ifBlank { "اسم الشبكة غير متاح في هذه الاستجابة" }
                         val hidden = ssid.optBoolean("hidden", false)
                         val passwordPresent = sec.optString("passphrase").isNotBlank()
                         val report = "الحالة: " + (if (active) "مفعّلة" else "متوقفة / غير مؤكدة") + "\n" +
@@ -680,6 +680,87 @@ class MainActivity : Activity() {
         wan.addView(input("كلمة المرور (إن وجدت)", "", true))
         wan.addView(statusLine("تطبيق إعدادات APN", "غير مفعّل قبل توثيق طلب الكتابة", false))
         content.addView(wan)
+
+        // APN profile operations use the router's documented Cellular5G REST service.
+        // Adding a profile does not silently activate it.
+        val apn = card()
+        apn.addView(sectionTitle("ملفات APN"))
+        apn.addView(TextView(this).apply {
+            text = "قراءة ملفات نقطة الوصول وإضافة ملف جديد. الإضافة لا تغيّر الملف النشط تلقائياً."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(6), 0, dp(8))
+        })
+        apn.addView(fieldLabel("اسم APN"))
+        val apnName = input("مثال: internet", "")
+        apn.addView(apnName)
+        apn.addView(fieldLabel("اسم المستخدم (اختياري)"))
+        val apnUser = input("اسم المستخدم", "")
+        apn.addView(apnUser)
+        apn.addView(fieldLabel("كلمة المرور (اختياري)"))
+        val apnPass = input("كلمة المرور", "", true)
+        apn.addView(apnPass)
+        apn.addView(fieldLabel("Proxy (اختياري)"))
+        val apnProxy = input("عنوان Proxy", "")
+        apn.addView(apnProxy)
+        apn.addView(fieldLabel("منفذ Proxy (اختياري)"))
+        val apnProxyPort = input("Port", "").apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER }
+        apn.addView(apnProxyPort)
+        val apnResult = TextView(this).apply {
+            text = "لم تتم قراءة ملفات APN بعد."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(8), 0, dp(6))
+        }
+        apn.addView(action("قراءة ملفات APN") {
+            if (!routerSessionReady) { apnResult.text = "سجّل الدخول أولاً."; return@action }
+            apnResult.text = "جارٍ قراءة ملفات APN..."
+            scope.launch {
+                val report = withContext(Dispatchers.IO) { runCatching {
+                    val (code, body) = get("/api/v1/cellular/access_point/")
+                    if (code !in 200..299) error("HTTP $code: ${body.take(400)}")
+                    formatResponse(body)
+                } }
+                if (currentPage == "الإنترنت") apnResult.text =
+                    report.getOrElse { "تعذرت قراءة APN: ${it.message}" }
+            }
+        })
+        apn.addView(action("إضافة ملف APN") {
+            if (!routerSessionReady) { apnResult.text = "سجّل الدخول أولاً."; return@action }
+            val nameValue = apnName.text.toString().trim()
+            val userValue = apnUser.text.toString()
+            val passValue = apnPass.text.toString()
+            val proxyValue = apnProxy.text.toString().trim()
+            val portValue = apnProxyPort.text.toString().trim().toIntOrNull() ?: 0
+            if (nameValue.isBlank()) { apnResult.text = "أدخل اسم APN."; return@action }
+            if (apnProxyPort.text.isNotBlank() && portValue !in 1..65535) {
+                apnResult.text = "منفذ Proxy يجب أن يكون بين 1 و65535."; return@action
+            }
+            android.app.AlertDialog.Builder(this)
+                .setTitle("تأكيد إضافة APN")
+                .setMessage("سيتم إضافة ملف APN باسم $nameValue. لن يتم تفعيل الملف تلقائياً.")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("إضافة") { _, _ ->
+                    apnResult.text = "جارٍ إضافة ملف APN..."
+                    scope.launch {
+                        val message = withContext(Dispatchers.IO) { runCatching {
+                            val payload = JSONObject()
+                                .put("enable", true)
+                                .put("apn", nameValue)
+                                .put("username", userValue)
+                                .put("password", passValue)
+                                .put("proxy", proxyValue)
+                                .put("proxyPort", portValue)
+                            val (code, body) = clientPostJson("/api/v1/cellular/access_point/", payload)
+                            if (code !in 200..299) error("HTTP $code: ${body.take(400)}")
+                            "قبل الراوتر إضافة ملف APN (HTTP $code). استخدم قراءة APN للتحقق من ظهوره."
+                        }.getOrElse { "فشلت إضافة APN: ${it.message}" } }
+                        if (currentPage == "الإنترنت") apnResult.text = message
+                    }
+                }.show()
+        })
+        apn.addView(apnResult)
+        content.addView(apn)
 
         val dns = card()
         dns.addView(sectionTitle("خوادم DNS — IPv4"))
@@ -1268,8 +1349,13 @@ class MainActivity : Activity() {
             "RSRQ" to listOf("rsrq"),
             "SINR" to listOf("sinr", "snr"),
             "PCI" to listOf("pci"),
-            "النطاق / Band" to listOf("bandinfo", "band", "frequency_band"),
-            "التردد" to listOf("earfcn", "arfcn", "frequency")
+            "معلومة النطاق (كما أرسلها الراوتر)" to listOf("bandinfo"),
+            "التردد / EARFCN أو NR-ARFCN" to listOf("earfcn", "arfcn", "nr_arfcn", "frequency"),
+            "حالة تجميع LTE (CA)" to listOf("caactive", "ca_active", "ltecamode"),
+            "خلية التجميع الثانوية" to listOf("scc1bandinfo", "scc2bandinfo"),
+            "عرض نطاق التنزيل" to listOf("dlbandwidth", "ltebandwidthdl"),
+            "عرض نطاق الرفع" to listOf("ulbandwidth", "ltebandwidthul"),
+            "معرّف الخلية" to listOf("cellidentity", "cellid")
         )
         val output = StringBuilder("ملخص حالة الشبكة\n\n")
         aliases.forEach { (label, keys) ->
@@ -1332,6 +1418,16 @@ class MainActivity : Activity() {
         val request = Request.Builder().url(base() + path)
             .header("Accept", "application/json")
             .put(body).build()
+        client.newCall(request).execute().use { response ->
+            return response.code to response.body?.string().orEmpty()
+        }
+    }
+
+    private fun clientPostJson(path: String, value: JSONObject): Pair<Int, String> {
+        val body = value.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+        val request = Request.Builder().url(base() + path)
+            .header("Accept", "application/json")
+            .post(body).build()
         client.newCall(request).execute().use { response ->
             return response.code to response.body?.string().orEmpty()
         }
