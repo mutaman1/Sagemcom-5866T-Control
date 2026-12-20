@@ -10,6 +10,7 @@ import android.view.View
 import android.widget.*
 import kotlinx.coroutines.*
 import okhttp3.*
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -25,6 +26,7 @@ class MainActivity : Activity() {
     private lateinit var username: EditText
     private lateinit var password: EditText
     private var currentPage = "الرئيسية"
+    @Volatile private var routerSessionReady = false
     private var connectionResult: TextView? = null
 
     private val navy = Color.rgb(18, 39, 66)
@@ -636,6 +638,7 @@ class MainActivity : Activity() {
         settings.addView(username)
         settings.addView(password)
         settings.addView(action("فحص اتصال الراوتر") { checkConnection() })
+        settings.addView(action("تسجيل الدخول إلى الراوتر") { loginToRouter() })
         connectionResult = TextView(this).apply {
             text = "لم يتم فحص الاتصال بعد"
             textSize = 13f
@@ -878,6 +881,26 @@ class MainActivity : Activity() {
     private fun get(path: String): Pair<Int, String> {
         val request = Request.Builder().url(base() + path)
             .header("Accept", "application/json").get().build()
+        client.newCall(request).execute().use { response ->
+            return response.code to response.body?.string().orEmpty()
+        }
+    }
+
+    private fun postForm(path: String, values: Map<String, String>): Pair<Int, String> {
+        val form = FormBody.Builder().apply {
+            values.forEach { (key, value) -> add(key, value) }
+        }.build()
+        val request = Request.Builder().url(base() + path)
+            .header("Accept", "application/json").post(form).build()
+        client.newCall(request).execute().use { response ->
+            return response.code to response.body?.string().orEmpty()
+        }
+    }
+
+    private fun postEmpty(path: String): Pair<Int, String> {
+        val request = Request.Builder().url(base() + path)
+            .header("Accept", "application/json")
+            .post(ByteArray(0).toRequestBody(null)).build()
         client.newCall(request).execute().use { response ->
             return response.code to response.body?.string().orEmpty()
         }
