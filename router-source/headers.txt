@@ -1,0 +1,6 @@
+HTTP/1.1 404 Not Found
+Content-Type: text/html
+Content-Length: 341
+Date: Thu, 17 Feb 2022 08:59:55 GMT
+Server: lighttpd/1.4.54
+
