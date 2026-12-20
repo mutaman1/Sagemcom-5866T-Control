@@ -32,11 +32,11 @@ class MainActivity : Activity() {
     private val loginInProgress = AtomicBoolean(false)
     private var connectionResult: TextView? = null
 
-    private val navy = Color.rgb(18, 39, 66)
-    private val blue = Color.rgb(31, 105, 190)
-    private val pale = Color.rgb(241, 246, 252)
-    private val ink = Color.rgb(35, 49, 66)
-    private val muted = Color.rgb(112, 128, 145)
+    private val navy = Color.rgb(8, 25, 52)
+    private val blue = Color.rgb(0, 132, 224)
+    private val pale = Color.rgb(242, 247, 253)
+    private val ink = Color.rgb(29, 43, 61)
+    private val muted = Color.rgb(105, 123, 145)
 
     private val client = OkHttpClient.Builder().cookieJar(object : CookieJar {
         override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
@@ -77,29 +77,25 @@ class MainActivity : Activity() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             setBackgroundColor(pale)
         }
-
         val main = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(8))
+            setPadding(dp(16), dp(10), dp(16), dp(8))
             setBackgroundColor(pale)
         }
-
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(12))
+            setPadding(0, dp(5), 0, dp(14))
         }
         val menuButton = TextView(this).apply {
             text = "☰"
-            textSize = 25f
+            textSize = 23f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            background = shape(navy, 12)
+            background = shape(navy, 15)
             isClickable = true
             isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply {
-                marginEnd = dp(12)
-            }
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) }
         }
         val titleBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -107,24 +103,35 @@ class MainActivity : Activity() {
         }
         pageTitle = TextView(this).apply {
             text = "الرئيسية"
-            textSize = 21f
+            textSize = 20f
             setTypeface(null, Typeface.BOLD)
             setTextColor(navy)
         }
         titleBox.addView(pageTitle)
         titleBox.addView(TextView(this).apply {
-            text = "إدارة راوتر F@st 5866T 5G"
-            textSize = 11f
+            text = "SAGEMCOM  •  5G CONTROL"
+            textSize = 10f
             setTextColor(muted)
             setPadding(0, dp(3), 0, 0)
+            letterSpacing = 0.08f
         })
         header.addView(menuButton)
         header.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
+        val liveTag = TextView(this).apply {
+            text = "●  ROUTER"
+            textSize = 10f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.rgb(14, 126, 104))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = shape(Color.rgb(224, 247, 241), 18)
+        }
+        header.addView(liveTag)
         main.addView(header)
 
         val scroller = ScrollView(this).apply {
             isFillViewport = true
-            isVerticalScrollBarEnabled = true
+            isVerticalScrollBarEnabled = false
+            clipToPadding = false
         }
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -132,39 +139,92 @@ class MainActivity : Activity() {
         }
         scroller.addView(content)
         main.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(5), dp(7), dp(5), dp(5))
+            background = shape(Color.WHITE, 18)
+            elevation = dp(5).toFloat()
+        }
+        fun nav(icon: String, label: String, page: String?) {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(3), dp(4), dp(3), dp(4))
+                val glyph = TextView(this@MainActivity).apply {
+                    text = icon
+                    textSize = 19f
+                    gravity = Gravity.CENTER
+                    setTextColor(blue)
+                }
+                val caption = TextView(this@MainActivity).apply {
+                    text = label
+                    textSize = 10f
+                    gravity = Gravity.CENTER
+                    setTextColor(muted)
+                    setPadding(0, dp(2), 0, 0)
+                }
+                addView(glyph)
+                addView(caption)
+                setOnClickListener {
+                    if (page != null) showPage(page) else menuButton.performClick()
+                }
+            }
+            bottom.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        nav("⌂", "الرئيسية", "الرئيسية")
+        nav("◉", "Wi-Fi", "Wi-Fi")
+        nav("▦", "الأجهزة", "الأجهزة")
+        nav("5G", "الشبكة", "4G / 5G")
+        nav("☰", "المزيد", null)
+        main.addView(bottom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         root.addView(main, FrameLayout.LayoutParams(-1, -1))
 
         val dim = View(this).apply {
-            setBackgroundColor(0x77000000.toInt())
+            setBackgroundColor(0x7708172B.toInt())
             visibility = View.GONE
             isClickable = true
         }
         val drawerScroll = ScrollView(this).apply {
             setBackgroundColor(navy)
             visibility = View.GONE
-            elevation = dp(12).toFloat()
+            elevation = dp(16).toFloat()
         }
         val drawer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(22), dp(14), dp(18))
+            setPadding(dp(16), dp(24), dp(16), dp(20))
         }
         drawer.addView(TextView(this).apply {
-            text = "SAGEMCOM"
-            textSize = 17f
+            text = "SAGEMCOM CONTROL"
+            textSize = 16f
             gravity = Gravity.CENTER
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
-            setPadding(0, dp(8), 0, dp(24))
+            setPadding(0, dp(12), 0, dp(7))
         })
-        val items = listOf("الرئيسية", "الاتصال", "Wi-Fi", "الأجهزة", "4G / 5G", "الإنترنت", "الأمان", "النظام")
-        items.forEach { item ->
+        drawer.addView(TextView(this).apply {
+            text = "إدارة الشبكة والراوتر"
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(174, 202, 230))
+            setPadding(0, 0, 0, dp(22))
+        })
+        val items = listOf(
+            "⌂" to "الرئيسية", "⇄" to "الاتصال", "◉" to "Wi-Fi",
+            "▦" to "الأجهزة", "5G" to "4G / 5G", "◎" to "الإنترنت",
+            "◇" to "الأمان", "⚙" to "النظام"
+        )
+        items.forEach { (icon, item) ->
             val entry = TextView(this).apply {
-                text = item
+                text = "$icon      $item"
                 textSize = 15f
                 gravity = Gravity.CENTER_VERTICAL
                 setTextColor(Color.WHITE)
-                setPadding(dp(14), dp(15), dp(14), dp(15))
-                background = shape(Color.TRANSPARENT, 12)
+                setPadding(dp(16), dp(15), dp(16), dp(15))
+                background = shape(Color.TRANSPARENT, 13)
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
@@ -186,7 +246,7 @@ class MainActivity : Activity() {
             dim.visibility = if (opening) View.VISIBLE else View.GONE
         }
         root.addView(dim, FrameLayout.LayoutParams(-1, -1))
-        root.addView(drawerScroll, FrameLayout.LayoutParams(dp(260), -1, Gravity.RIGHT))
+        root.addView(drawerScroll, FrameLayout.LayoutParams(dp(285), -1, Gravity.RIGHT))
         setContentView(root)
     }
 
@@ -207,23 +267,31 @@ class MainActivity : Activity() {
     }
 
     private fun homePage() {
-        val hero = card()
+        val hero = card().apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(7, 28, 61), Color.rgb(13, 85, 151), Color.rgb(0, 154, 210))
+            ).apply { cornerRadius = dp(24).toFloat() }
+            setPadding(dp(20), dp(22), dp(20), dp(22))
+        }
         hero.addView(TextView(this).apply {
-            text = "مرحباً بك"
-            textSize = 13f
-            setTextColor(Color.WHITE)
+            text = "SAGEMCOM  •  5G"
+            textSize = 11f
+            letterSpacing = 0.12f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.rgb(161, 225, 255))
         })
         hero.addView(TextView(this).apply {
-            text = "لوحة إدارة الشبكة"
-            textSize = 22f
+            text = "تحكّم بشبكتك"
+            textSize = 25f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
-            setPadding(0, dp(5), 0, dp(3))
+            setPadding(0, dp(8), 0, dp(4))
         })
         hero.addView(TextView(this).apply {
-            text = "Sagemcom F@st 5866T 5G"
+            text = "مراقبة الراوتر وإدارة الاتصال والأجهزة من مكان واحد"
             textSize = 12f
-            setTextColor(Color.rgb(220, 234, 250))
+            setTextColor(Color.rgb(225, 240, 255))
         })
         content.addView(hero)
 
@@ -231,45 +299,68 @@ class MainActivity : Activity() {
         status.addView(sectionTitle("حالة الراوتر"))
         statusText = TextView(this).apply {
             text = "لم يتم فحص الاتصال بعد"
-            textSize = 14f
+            textSize = 13f
             setTextColor(ink)
-            setPadding(0, dp(8), 0, dp(8))
+            setPadding(0, dp(9), 0, dp(10))
         }
         status.addView(statusText)
-        status.addView(action("فحص الاتصال") { checkConnection() })
-        status.addView(action("قياس استجابة الراوتر") { measureRouterLatency() })
+        status.addView(action("فحص الاتصال الآن") { checkConnection() })
+        status.addView(action("قياس زمن الاستجابة  •  Ping") { measureRouterLatency() })
         content.addView(status)
 
-        content.addView(sectionTitle("الإدارة السريعة"))
+        content.addView(sectionTitle("الأقسام الرئيسية"))
         val groups = listOf(
-            Triple("الاتصال بالراوتر", "العنوان وبيانات الحساب", "الاتصال"),
-            Triple("شبكة Wi-Fi", "إعدادات الشبكة اللاسلكية", "Wi-Fi"),
-            Triple("الأجهزة المتصلة", "عرض وإدارة الأجهزة", "الأجهزة"),
-            Triple("4G / 5G", "الإشارة والترددات", "4G / 5G"),
-            Triple("الإنترنت", "DNS وAPN والاتصال", "الإنترنت")
+            Triple("◉", "Wi-Fi", "إدارة شبكتي 2.4 و5 GHz"),
+            Triple("▦", "الأجهزة", "الأجهزة المتصلة وعناوين MAC"),
+            Triple("5G", "4G / 5G", "قوة الإشارة ونطاقات LTE/5G"),
+            Triple("◎", "الإنترنت", "DNS وملفات APN واختبارات الشبكة"),
+            Triple("◇", "الأمان", "قواعد حظر الأجهزة والحماية"),
+            Triple("⚙", "النظام", "معلومات الراوتر والصيانة")
         )
         groups.forEach { entry ->
             val tile = card()
-            tile.addView(TextView(this).apply {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            row.addView(TextView(this).apply {
                 text = entry.first
-                textSize = 16f
+                textSize = 20f
+                gravity = Gravity.CENTER
+                setTextColor(blue)
+                background = shape(Color.rgb(231, 243, 255), 14)
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) }
+            })
+            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            labels.addView(TextView(this).apply {
+                text = entry.second
+                textSize = 15f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(navy)
             })
-            tile.addView(TextView(this).apply {
-                text = entry.second
-                textSize = 12f
+            labels.addView(TextView(this).apply {
+                text = entry.third
+                textSize = 11f
                 setTextColor(muted)
-                setPadding(0, dp(4), 0, dp(8))
+                setPadding(0, dp(4), 0, 0)
             })
-            tile.addView(action("فتح القسم") { showPage(entry.third) })
+            row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(TextView(this).apply {
+                text = "‹"
+                textSize = 24f
+                setTextColor(blue)
+            })
+            tile.addView(row)
+            tile.isClickable = true
+            tile.isFocusable = true
+            tile.setOnClickListener { showPage(entry.second) }
             content.addView(tile)
         }
         content.addView(TextView(this).apply {
-            text = "ملاحظة: الواجهة جاهزة للتطوير، لكن وظائف التحكم التي لم يتم التحقق من API الخاص بها لن تظهر كأنها تعمل."
+            text = "ملاحظة: تظهر نطاقات مثل B1 أو B3 فقط عندما يرسل الراوتر معلومة موثوقة تسمح بتحديدها."
             textSize = 11f
             setTextColor(muted)
-            setPadding(dp(4), dp(8), dp(4), dp(12))
+            setPadding(dp(4), dp(6), dp(4), dp(12))
         })
     }
 
@@ -667,20 +758,6 @@ class MainActivity : Activity() {
     }
     private fun internetPage() {
         content.addView(sectionTitle("إعدادات الإنترنت"))
-        val wan = card()
-        wan.addView(sectionTitle("اتصال الإنترنت"))
-        wan.addView(statusLine("حالة الاتصال", "تُقرأ من واجهة الراوتر بعد توثيق endpoint الخاص بها", false))
-        wan.addView(fieldLabel("نوع الاتصال"))
-        wan.addView(input("تلقائي / LTE / 5G", ""))
-        wan.addView(fieldLabel("اسم نقطة الوصول APN"))
-        wan.addView(input("مثال: internet", ""))
-        wan.addView(fieldLabel("اسم المستخدم APN"))
-        wan.addView(input("اسم المستخدم (إن وجد)", ""))
-        wan.addView(fieldLabel("كلمة مرور APN"))
-        wan.addView(input("كلمة المرور (إن وجدت)", "", true))
-        wan.addView(statusLine("تطبيق إعدادات APN", "غير مفعّل قبل توثيق طلب الكتابة", false))
-        content.addView(wan)
-
         // APN profile operations use the router's documented Cellular5G REST service.
         // Adding a profile does not silently activate it.
         val apn = card()
@@ -866,24 +943,6 @@ class MainActivity : Activity() {
 
     private fun securityPage() {
         content.addView(sectionTitle("الأمان وإدارة الوصول"))
-        val devices = card()
-        devices.addView(sectionTitle("الأجهزة المتصلة"))
-        devices.addView(TextView(this).apply {
-            text = "اعرض أسماء الأجهزة وعناوين IP وMAC وحالة الاتصال من قائمة الأجهزة. الحظر الفعلي يحتاج طلب API موثقاً."
-            textSize = 13f
-            setTextColor(ink)
-            setPadding(0, dp(8), 0, dp(10))
-        })
-        devices.addView(action("عرض الأجهزة المتصلة") { showPage("الأجهزة") })
-        devices.addView(statusLine("حظر جهاز / فك الحظر", "غير مفعّل: أمر الحظر غير موثق", false))
-        devices.addView(TextView(this).apply {
-            text = "لم يتم تأكيد واجهة حظر الأجهزة في هذا الإصدار. الحظر وفك الحظر غير مفعّلين حتى نلتقط طلباً رسمياً من صفحة الراوتر."
-            textSize = 12f
-            setTextColor(Color.rgb(170, 90, 30))
-            setPadding(0, dp(8), 0, dp(4))
-        })
-        content.addView(devices)
-
         // MAC ACL endpoints and payloads are defined by this firmware's own GUI service.
         val acl = card()
         acl.addView(sectionTitle("حظر الأجهزة عبر عنوان MAC"))
@@ -1007,7 +1066,7 @@ class MainActivity : Activity() {
         val firewall = card()
         firewall.addView(sectionTitle("خيارات الحماية"))
         firewall.addView(statusLine("جدار الحماية", "حالة الراوتر غير مقروءة بعد", false))
-        firewall.addView(statusLine("قائمة السماح / الحظر MAC", "تحتاج API موثقاً", false))
+        firewall.addView(statusLine("قائمة حظر MAC", "متاحة في قسم حظر الأجهزة", true))
         firewall.addView(statusLine("WPS", "تحتاج API موثقاً", false))
         firewall.addView(statusLine("العزل بين الأجهزة", "تحتاج API موثقاً", false))
         content.addView(firewall)
@@ -1449,51 +1508,74 @@ class MainActivity : Activity() {
     }
 
 
-    private fun summarizeNetwork(raw: String): String {
-        val lines = raw.lines()
-        val aliases = linkedMapOf(
-            "نوع الشبكة" to listOf("network_type", "networktype", "rat"),
-            "RSSI" to listOf("rssi"),
-            "RSRP" to listOf("rsrp"),
-            "RSRQ" to listOf("rsrq"),
-            "SINR" to listOf("sinr", "snr"),
-            "PCI" to listOf("pci"),
-            "معلومة النطاق (كما أرسلها الراوتر)" to listOf("bandinfo"),
-            "التردد / EARFCN أو NR-ARFCN" to listOf("earfcn", "arfcn", "nr_arfcn", "frequency"),
-            "حالة تجميع LTE (CA)" to listOf("caactive", "ca_active", "ltecamode"),
-            "خلية التجميع الثانوية" to listOf("scc1bandinfo", "scc2bandinfo"),
-            "عرض نطاق التنزيل" to listOf("dlbandwidth", "ltebandwidthdl"),
-            "عرض نطاق الرفع" to listOf("ulbandwidth", "ltebandwidthul"),
-            "معرّف الخلية" to listOf("cellidentity", "cellid")
+    private fun lteBandFromEarfcn(channel: Int): String? {
+        val ranges = listOf(
+            (0..599) to "B1", (600..1199) to "B2", (1200..1949) to "B3",
+            (1950..2399) to "B4", (2400..2649) to "B5", (2750..3449) to "B7",
+            (3450..3799) to "B8", (5010..5179) to "B12", (5180..5279) to "B13",
+            (5280..5379) to "B14", (5730..5849) to "B17", (5850..5999) to "B18",
+            (6000..6149) to "B19", (6150..6449) to "B20", (8040..8689) to "B25",
+            (8690..9039) to "B26", (9210..9659) to "B28", (36200..36349) to "B34",
+            (37750..38249) to "B38", (38250..38649) to "B39", (38650..39649) to "B40",
+            (39650..41589) to "B41", (41590..43589) to "B42", (43590..45589) to "B43",
+            (66436..67335) to "B66", (68586..68935) to "B71"
         )
-        val output = StringBuilder("ملخص حالة الشبكة\n\n")
-        aliases.forEach { (label, keys) ->
-            val matches = lines.mapNotNull { line ->
-                val split = line.split(":", limit = 2)
-                if (split.size != 2) null
-                else {
-                    val key = split[0].substringAfterLast('.').substringAfterLast('[').lowercase()
-                    if (keys.any { key == it || key.contains(it) }) split[1].trim() else null
-                }
-            }.distinct()
-            if (matches.isNotEmpty()) {
-                val usable = matches.filterNot { value ->
-                    val normalized = value.trim().trim('"').lowercase()
-                    normalized in setOf("-117", "-140", "-20", "unknown", "n/a", "null", "—", "")
-                }
-                if (usable.isEmpty()) {
-                    output.append(label).append(": غير متاح / قيمة افتراضية من الراوتر\n")
-                } else {
-                    output.append(label).append(": ").append(usable.joinToString(" / ")).append(System.lineSeparator())
-                }
+        return ranges.firstOrNull { channel in it.first }?.second
+    }
+
+    private fun summarizeNetwork(raw: String): String {
+        val entries = raw.lines().mapNotNull { line ->
+            val split = line.split(":", limit = 2)
+            if (split.size != 2) null else {
+                val key = split[0].substringAfterLast('.').substringAfterLast(']').substringAfterLast('/').lowercase()
+                key to split[1].trim().trim('"')
             }
         }
-        if (output.toString() == "ملخص حالة الشبكة\n\n") {
-            output.append("لم أتمكن من تمييز حقول الإشارة في الاستجابة. راجع التفاصيل أدناه.\n")
+        fun valuesFor(vararg keys: String): List<String> =
+            entries.filter { (key, _) -> keys.any { key == it || key.contains(it) } }
+                .map { it.second }.filter { it.isNotBlank() && it.lowercase() !in setOf("null", "unknown", "n/a", "—") }.distinct()
+        fun firstLabel(label: String, vararg keys: String): String? =
+            valuesFor(*keys).firstOrNull()?.let { "$label: $it" }
+
+        val out = StringBuilder()
+        out.append("معلومات الشبكة الحالية\n")
+        firstLabel("نوع الشبكة", "network_type", "networktype", "rat")?.let { out.append(it).append('\n') }
+
+        val directBands = valuesFor("band", "bandinfo", "pccbandinfo", "scc1bandinfo", "scc2bandinfo")
+            .mapNotNull { value ->
+                Regex("(?i)(?:LTE\\s*)?BAND\\s*[- ]?(\\d+)|\\bB(\\d+)\\b").find(value)?.let {
+                    "B" + (it.groupValues[1].ifBlank { it.groupValues[2] })
+                }
+            }
+        val earfcnBands = entries.filter { (key, _) -> key.contains("earfcn") || key == "arfcn" }
+            .mapNotNull { (_, value) -> value.toIntOrNull()?.let { lteBandFromEarfcn(it) } }
+        val bandNames = (directBands + earfcnBands).distinct()
+        if (bandNames.isNotEmpty()) {
+            out.append("نطاقات LTE المكتشفة: ").append(bandNames.joinToString(" + ")).append('\n')
+        } else {
+            val rawBandInfo = valuesFor("bandinfo", "pccbandinfo", "scc1bandinfo", "scc2bandinfo")
+            if (rawBandInfo.isNotEmpty()) {
+                out.append("بيانات النطاق كما أرسلها الراوتر: ").append(rawBandInfo.joinToString(" / "))
+                    .append("\nلم أسمّها B1 أو B3 لأن الراوتر لم يوضح أنها رقم نطاق أو EARFCN.\n")
+            } else {
+                out.append("نطاق LTE: لم يرسله الراوتر في هذه القراءة.\n")
+            }
         }
-        output.append("\nالتفاصيل الخام من الراوتر\n")
-        output.append(raw.take(9000))
-        return output.toString()
+        firstLabel("EARFCN", "earfcn")?.let { out.append(it).append('\n') }
+        firstLabel("NR-ARFCN", "nr_arfcn")?.let { out.append(it).append('\n') }
+        firstLabel("RSSI", "rssi")?.let { out.append(it).append(" dBm\n") }
+        firstLabel("RSRP", "rsrp")?.let { out.append(it).append(" dBm\n") }
+        firstLabel("RSRQ", "rsrq")?.let { out.append(it).append(" dB\n") }
+        firstLabel("SINR", "sinr", "snr")?.let { out.append(it).append(" dB\n") }
+        firstLabel("PCI", "pci")?.let { out.append(it).append('\n') }
+        firstLabel("حالة تجميع الترددات CA", "caactive", "ca_active", "ltecamode")?.let { out.append(it).append('\n') }
+        firstLabel("خلية التجميع الثانوية 1", "scc1bandinfo")?.let { out.append(it).append('\n') }
+        firstLabel("خلية التجميع الثانوية 2", "scc2bandinfo")?.let { out.append(it).append('\n') }
+        firstLabel("عرض التنزيل", "dlbandwidth", "ltebandwidthdl")?.let { out.append(it).append('\n') }
+        firstLabel("عرض الرفع", "ulbandwidth", "ltebandwidthul")?.let { out.append(it).append('\n') }
+        firstLabel("معرّف الخلية", "cellidentity", "cellid")?.let { out.append(it).append('\n') }
+        if (out.toString().lines().size <= 2) out.append("لم يرسل الراوتر حقول الإشارة أو النطاقات في هذه الاستجابة.")
+        return out.toString().trim()
     }
 
     private fun statusTextSafe(value: String) {
@@ -1562,12 +1644,14 @@ class MainActivity : Activity() {
 
     private fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(14), dp(14), dp(14), dp(14))
-        background = shape(Color.WHITE, 18)
-        elevation = dp(2).toFloat()
-        layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-            bottomMargin = dp(12)
+        setPadding(dp(16), dp(16), dp(16), dp(16))
+        background = GradientDrawable().apply {
+            setColor(Color.WHITE)
+            cornerRadius = dp(20).toFloat()
+            setStroke(dp(1), Color.rgb(229, 237, 247))
         }
+        elevation = dp(2).toFloat()
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(13) }
     }
 
     private fun fieldLabel(value: String) = TextView(this).apply {
@@ -1615,9 +1699,15 @@ class MainActivity : Activity() {
         text = label
         isAllCaps = false
         textSize = 13f
+        setTypeface(null, Typeface.BOLD)
         setTextColor(Color.WHITE)
-        background = shape(blue, 12)
-        setPadding(dp(10), dp(3), dp(10), dp(3))
+        background = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(Color.rgb(0, 145, 232), Color.rgb(27, 91, 190))
+        ).apply { cornerRadius = dp(13).toFloat() }
+        minHeight = dp(46)
+        setPadding(dp(14), dp(8), dp(14), dp(8))
+        stateListAnimator = null
         setOnClickListener { run() }
     }
 
