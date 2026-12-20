@@ -317,12 +317,12 @@ class MainActivity : Activity() {
                 } else {
                     val avg = samples.average().toLong()
                     "زمن استجابة واجهة الراوتر (HTTP)\n" +
-                        "المتوسط: \${avg} ms\n" +
-                        "أقل زمن: \${samples.minOrNull()} ms\n" +
-                        "أعلى زمن: \${samples.maxOrNull()} ms\n" +
-                        "الطلبات الناجحة: \${samples.size} من 4\n" +
+                        "المتوسط: ${avg} ms\n" +
+                        "أقل زمن: ${samples.minOrNull()} ms\n" +
+                        "أعلى زمن: ${samples.maxOrNull()} ms\n" +
+                        "الطلبات الناجحة: ${samples.size} من 4\n" +
                         if (errors.isEmpty()) "ملاحظة: هذا قياس HTTP وليس اختبار Ping عبر ICMP."
-                        else "\nتعذر إكمال بعض الطلبات: \${errors.distinct().joinToString("، ")}"
+                        else "\nتعذر إكمال بعض الطلبات: ${errors.distinct().joinToString("، ")}"
                 }
             }
             statusTextSafe(result)
