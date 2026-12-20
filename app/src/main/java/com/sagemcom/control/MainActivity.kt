@@ -38,14 +38,26 @@ class MainActivity : Activity() {
     private val client = OkHttpClient.Builder().cookieJar(object : CookieJar {
         override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
             synchronized(cookieStore) {
+                cookieStore.removeAll { it.expiresAt <= System.currentTimeMillis() }
                 cookies.forEach { cookie ->
-                    cookieStore.removeAll { it.name == cookie.name }
-                    cookieStore.add(cookie)
+                    // Keep cookies isolated by name, domain and path; routers may issue
+                    // same-named cookies for different API paths or virtual hosts.
+                    cookieStore.removeAll {
+                        it.name == cookie.name &&
+                            it.domain == cookie.domain &&
+                            it.path == cookie.path
+                    }
+                    if (cookie.expiresAt > System.currentTimeMillis()) {
+                        cookieStore.add(cookie)
+                    }
                 }
             }
         }
         override fun loadForRequest(url: HttpUrl): List<Cookie> =
-            synchronized(cookieStore) { cookieStore.filter { it.expiresAt > System.currentTimeMillis() } }
+            synchronized(cookieStore) {
+                cookieStore.removeAll { it.expiresAt <= System.currentTimeMillis() }
+                cookieStore.filter { it.matches(url) }
+            }
     }).connectTimeout(7, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build()
 
     override fun onCreate(savedInstanceState: Bundle?) {
