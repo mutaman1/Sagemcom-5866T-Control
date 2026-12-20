@@ -734,7 +734,7 @@ class MainActivity : Activity() {
                             // accepted and retained an authenticated session. Verify it
                             // using the router's observed read-only authentication endpoint.
                             val (authCode, authBody) = get("/api/v1/authenticated")
-                            val authRejected = authBody.contains("\\"code\\"\\s*:\\s*\\"401\\"".toRegex()) ||
+                            val authRejected = (authBody.contains("\"code\"") && authBody.contains("\"401\"")) ||
                                 authBody.contains("requires authentication", ignoreCase = true)
                             routerSessionReady = authCode in 200..299 && !authRejected
                             if (routerSessionReady) {
