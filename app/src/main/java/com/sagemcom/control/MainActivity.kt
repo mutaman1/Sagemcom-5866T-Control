@@ -884,6 +884,115 @@ class MainActivity : Activity() {
         })
         content.addView(devices)
 
+        // MAC ACL endpoints and payloads are defined by this firmware's own GUI service.
+        val acl = card()
+        acl.addView(sectionTitle("حظر الأجهزة عبر عنوان MAC"))
+        acl.addView(TextView(this).apply {
+            text = "يعرض قواعد ACL من الراوتر. زر الحظر يضيف عنوان MAC إلى القائمة السوداء ثم يفعّل وضع BLACKLIST. لن يفعّل وضع السماح فقط (WHITELIST) حتى لا تفقد الوصول إلى الشبكة."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(6), 0, dp(8))
+        })
+        acl.addView(fieldLabel("اسم الجهاز (اختياري)"))
+        val aclDevice = input("مثال: هاتف", "")
+        acl.addView(aclDevice)
+        acl.addView(fieldLabel("عنوان MAC"))
+        val aclMac = input("AA:BB:CC:DD:EE:FF", "")
+        acl.addView(aclMac)
+        val aclStatus = TextView(this).apply {
+            text = "لم تتم قراءة قائمة الحظر بعد."
+            textSize = 12f
+            setTextColor(ink)
+            setPadding(0, dp(8), 0, dp(6))
+        }
+        val aclList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        acl.addView(action("قراءة قواعد الحظر") {
+            if (!routerSessionReady) { aclStatus.text = "سجّل الدخول أولاً."; return@action }
+            aclStatus.text = "جارٍ قراءة قواعد ACL..."
+            scope.launch {
+                val outcome = withContext(Dispatchers.IO) { runCatching {
+                    val (code, body) = get("/api/v1/wireless/acl")
+                    if (code !in 200..299) error("HTTP $code: ${body.take(400)}")
+                    val root = JSONTokener(body).nextValue()
+                    val first = if (root is JSONArray) root.optJSONObject(0) else root as? JSONObject
+                    val aclObject = first?.optJSONObject("acl") ?: error("الاستجابة لا تحتوي على acl")
+                    val mode = aclObject.optString("enable", "0").toIntOrNull() ?: 0
+                    val rules = aclObject.optJSONArray("rules") ?: JSONArray()
+                    mode to rules
+                } }
+                if (currentPage != "الأمان") return@launch
+                aclList.removeAllViews()
+                outcome.onSuccess { (mode, rules) ->
+                    val modeLabel = when (mode) {
+                        -1 -> "BLACKLIST — حظر القائمة"
+                        1 -> "WHITELIST — السماح للقائمة فقط"
+                        else -> "DISABLED — معطّل"
+                    }
+                    aclStatus.text = "وضع ACL الحالي: $modeLabel\nعدد القواعد: ${rules.length()}"
+                    for (i in 0 until rules.length()) {
+                        val rule = rules.optJSONObject(i) ?: continue
+                        val id = rule.optString("id")
+                        val name = rule.optString("name").ifBlank { rule.optString("device").ifBlank { "جهاز" } }
+                        val mac = rule.optString("macaddress")
+                        val row = card()
+                        row.addView(TextView(this@MainActivity).apply {
+                            text = "$name\n$mac"
+                            textSize = 13f
+                            setTextColor(ink)
+                        })
+                        row.addView(action("حذف هذه القاعدة") {
+                            if (id.isBlank()) { aclStatus.text = "لم يرسل الراوتر معرّف القاعدة."; return@action }
+                            android.app.AlertDialog.Builder(this@MainActivity)
+                                .setTitle("حذف قاعدة MAC")
+                                .setMessage("هل تريد حذف قاعدة $mac؟")
+                                .setNegativeButton("إلغاء", null)
+                                .setPositiveButton("حذف") { _, _ ->
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) { runCatching {
+                                            val (deleteCode, deleteBody) = deleteRequest("/api/v1/wireless/acl/rules/$id")
+                                            if (deleteCode !in 200..299) error("HTTP $deleteCode: ${deleteBody.take(300)}")
+                                            "تم حذف القاعدة. أعد قراءة القائمة للتحقق."
+                                        }.getOrElse { "فشل الحذف: ${it.message}" } }
+                                        if (currentPage == "الأمان") aclStatus.text = result
+                                    }
+                                }.show()
+                        })
+                        aclList.addView(row)
+                    }
+                }.onFailure { aclStatus.text = "تعذرت قراءة ACL: ${it.message}" }
+            }
+        })
+        acl.addView(action("حظر عنوان MAC") {
+            if (!routerSessionReady) { aclStatus.text = "سجّل الدخول أولاً."; return@action }
+            val mac = aclMac.text.toString().trim().uppercase()
+            val name = aclDevice.text.toString().trim().ifBlank { mac }
+            val validMac = Regex("^[0-9A-F]{2}(:[0-9A-F]{2}){5}$").matches(mac)
+            if (!validMac) { aclStatus.text = "أدخل MAC صحيحاً بصيغة AA:BB:CC:DD:EE:FF."; return@action }
+            android.app.AlertDialog.Builder(this)
+                .setTitle("تأكيد حظر الجهاز")
+                .setMessage("سيضيف التطبيق $mac إلى قواعد الحظر ثم يفعّل BLACKLIST. قد ينقطع اتصال هذا الجهاز بالراوتر.")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("تأكيد الحظر") { _, _ ->
+                    aclStatus.text = "جارٍ إضافة قاعدة الحظر..."
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) { runCatching {
+                            val rule = JSONObject().put("enable", true).put("device", name).put("macaddress", mac)
+                            val (addCode, addBody) = clientPostJson("/api/v1/wireless/acl/rules", rule)
+                            if (addCode !in 200..299) error("فشل إضافة القاعدة: HTTP $addCode: ${addBody.take(300)}")
+                            val (modeCode, modeBody) = putJson("/api/v1/wireless/acl", JSONObject().put("enable", -1))
+                            if (modeCode !in 200..299) {
+                                error("أضيفت القاعدة لكن تعذر تفعيل BLACKLIST: HTTP $modeCode: ${modeBody.take(300)}")
+                            }
+                            "تم إرسال قاعدة الحظر وتفعيل BLACKLIST. أعد قراءة القواعد للتأكد."
+                        }.getOrElse { "تعذر إكمال الحظر: ${it.message}" } }
+                        if (currentPage == "الأمان") aclStatus.text = result
+                    }
+                }.show()
+        })
+        acl.addView(aclStatus)
+        acl.addView(aclList)
+        content.addView(acl)
+
         val access = card()
         access.addView(sectionTitle("حماية لوحة الإدارة"))
         access.addView(fieldLabel("اسم مستخدم الإدارة"))
@@ -1418,6 +1527,15 @@ class MainActivity : Activity() {
         val request = Request.Builder().url(base() + path)
             .header("Accept", "application/json")
             .put(body).build()
+        client.newCall(request).execute().use { response ->
+            return response.code to response.body?.string().orEmpty()
+        }
+    }
+
+    private fun deleteRequest(path: String): Pair<Int, String> {
+        val request = Request.Builder().url(base() + path)
+            .header("Accept", "application/json")
+            .delete().build()
         client.newCall(request).execute().use { response ->
             return response.code to response.body?.string().orEmpty()
         }
