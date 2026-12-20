@@ -11,6 +11,7 @@ import android.widget.*
 import kotlinx.coroutines.*
 import okhttp3.*
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.MediaType.Companion.toMediaType
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -588,15 +589,33 @@ class MainActivity : Activity() {
         content.addView(dns)
 
         val test = card()
-        test.addView(sectionTitle("أدوات فحص الإنترنت"))
+        test.addView(sectionTitle("اختبار Ping للإنترنت"))
         test.addView(TextView(this).apply {
-            text = "يمكن قياس زمن استجابة واجهة الراوتر من الصفحة الرئيسية. هذا ليس Ping إلى الإنترنت. اختبار سرعة التنزيل والرفع يحتاج خادم اختبار واتصالاً خارجياً، ولا توجد نتيجة سرعة حقيقية متاحة حالياً."
+            text = "اختبار Ping الأصلي الموجود في Firmware الراوتر. يتطلب تسجيل الدخول، ويرسل عدد المحاولات المحدد إلى الوجهة عبر واجهة WAN."
             textSize = 13f
             setTextColor(ink)
-            setPadding(0, dp(8), 0, dp(10))
+            setPadding(0, dp(8), 0, dp(8))
         })
-        test.addView(action("قياس استجابة الراوتر") { measureRouterLatency() })
-        test.addView(statusLine("اختبار سرعة الإنترنت", "غير متاح في هذا الإصدار", false))
+        test.addView(fieldLabel("عنوان الوجهة (IP أو Domain)"))
+        val pingHost = input("مثال: 1.1.1.1 أو google.com", "1.1.1.1")
+        test.addView(pingHost)
+        test.addView(fieldLabel("عدد المحاولات (1 إلى 10)"))
+        val pingCount = input("عدد المحاولات", "4").apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+        test.addView(pingCount)
+        val pingResult = TextView(this).apply {
+            text = "لم يبدأ الاختبار بعد."
+            textSize = 13f
+            setTextColor(ink)
+            setPadding(0, dp(10), 0, dp(8))
+        }
+        test.addView(action("بدء اختبار Ping") {
+            runInternetPing(pingHost.text.toString(), pingCount.text.toString(), pingResult)
+        })
+        test.addView(pingResult)
+        test.addView(action("قياس استجابة الراوتر (HTTP)") { measureRouterLatency() })
+        test.addView(statusLine("اختبار سرعة التنزيل والرفع", "غير متاح: لا يوجد خادم اختبار مدمج", false))
         content.addView(test)
     }
 
@@ -804,6 +823,69 @@ class MainActivity : Activity() {
     }
 
 
+    private fun runInternetPing(destination: String, countText: String, output: TextView) {
+        val target = destination.trim()
+        val count = countText.trim().toIntOrNull()
+        if (target.isBlank()) {
+            output.text = "أدخل عنوان IP أو اسم نطاق."
+            return
+        }
+        if (count == null || count !in 1..10) {
+            output.text = "عدد المحاولات يجب أن يكون بين 1 و10."
+            return
+        }
+        if (!routerSessionReady) {
+            output.text = "سجّل الدخول إلى الراوتر أولاً من قسم الاتصال."
+            return
+        }
+        output.text = "جارٍ إعداد اختبار Ping وإرساله إلى $target ..."
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val config = JSONObject()
+                        .put("host", target)
+                        .put("numberOfRepetitions", count)
+                        .put("interface", "WAN")
+                    val (configCode, configBody) = putJson("/api/v1/internet_utilities/ping_config", config)
+                    if (configCode !in 200..299) {
+                        throw IllegalStateException("رفض إعداد Ping: HTTP $configCode - " + configBody.take(400))
+                    }
+                    val (startCode, startBody) = putJson(
+                        "/api/v1/internet_utilities/ping",
+                        JSONObject().put("requested", true)
+                    )
+                    if (startCode !in 200..299) {
+                        throw IllegalStateException("تعذر بدء Ping: HTTP $startCode - " + startBody.take(400))
+                    }
+                    var lastBody = ""
+                    repeat(60) {
+                        val (readCode, body) = get("/api/v1/internet_utilities/ping")
+                        lastBody = body
+                        if (readCode !in 200..299) {
+                            throw IllegalStateException("تعذر قراءة نتيجة Ping: HTTP $readCode - " + body.take(300))
+                        }
+                        val root = JSONTokener(body).nextValue()
+                        val first = when (root) {
+                            is JSONArray -> root.optJSONObject(0)
+                            is JSONObject -> root
+                            else -> null
+                        }
+                        val state = first?.optString("diagnosticsState", "").orEmpty()
+                        if (state.equals("completed", true) || state.equals("complete", true)) {
+                            return@runCatching formatResponse(body)
+                        }
+                        if (state.contains("error", true) || state.contains("cancel", true)) {
+                            throw IllegalStateException("انتهى اختبار Ping بحالة $state: " + formatResponse(body).take(700))
+                        }
+                        Thread.sleep(1000)
+                    }
+                    throw IllegalStateException("انتهت مهلة انتظار نتيجة Ping. آخر استجابة:\n" + formatResponse(lastBody).take(900))
+                }.getOrElse { "فشل اختبار Ping: " + (it.message ?: "خطأ غير معروف") }
+            }
+            if (currentPage == "الإنترنت") output.text = result
+        }
+    }
+
     private fun measureRouterLatency() {
         statusTextSafe("جارٍ قياس زمن استجابة الراوتر...")
         scope.launch {
@@ -1001,6 +1083,16 @@ class MainActivity : Activity() {
         }.build()
         val request = Request.Builder().url(base() + path)
             .header("Accept", "application/json").post(form).build()
+        client.newCall(request).execute().use { response ->
+            return response.code to response.body?.string().orEmpty()
+        }
+    }
+
+    private fun putJson(path: String, value: JSONObject): Pair<Int, String> {
+        val body = value.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+        val request = Request.Builder().url(base() + path)
+            .header("Accept", "application/json")
+            .put(body).build()
         client.newCall(request).execute().use { response ->
             return response.code to response.body?.string().orEmpty()
         }
