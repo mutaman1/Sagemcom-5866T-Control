@@ -601,8 +601,14 @@ class MainActivity : Activity() {
 
         val maintenance = card()
         maintenance.addView(sectionTitle("الصيانة"))
-        maintenance.addView(statusLine("إعادة تشغيل الراوتر", "غير مفعّل حتى توثيق أمر الصيانة", false))
-        maintenance.addView(statusLine("إعادة ضبط المصنع", "غير مفعّل لحماية إعداداتك", false))
+        maintenance.addView(TextView(this).apply {
+            text = "إعادة التشغيل عبر REST POST /api/v1/device/reboot بعد تسجيل الدخول."
+            textSize = 12f
+            setTextColor(ink)
+            setPadding(0, dp(7), 0, dp(7))
+        })
+        maintenance.addView(action("إعادة تشغيل الراوتر") { confirmRouterReboot() })
+        maintenance.addView(statusLine("إعادة ضبط المصنع", "غير مفعّل: لا يوجد أمر موثق لهذا الإصدار", false))
         maintenance.addView(statusLine("تحديث Firmware", "لا يوجد ملف Firmware موثوق ومطابق للتحقق", false))
         maintenance.addView(statusLine("نسخ احتياطي للإعدادات", "يتطلب endpoint وصيغة ملف موثّقين", false))
         maintenance.addView(statusLine("استعادة نسخة احتياطية", "غير مفعّل", false))
