@@ -546,7 +546,7 @@ class MainActivity : Activity() {
                 if (usable.isEmpty()) {
                     output.append(label).append(": غير متاح / قيمة افتراضية من الراوتر\\n")
                 } else {
-                    output.append(label).append(": ").append(usable.joinToString(" / ")).append('\n')
+                    output.append(label).append(": ").append(usable.joinToString(" / ")).append(System.lineSeparator())
                 }
             }
         }
