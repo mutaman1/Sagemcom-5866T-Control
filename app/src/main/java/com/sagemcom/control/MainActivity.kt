@@ -689,9 +689,9 @@ class MainActivity : Activity() {
                             scope.launch {
                                 val result = withContext(Dispatchers.IO) {
                                     runCatching {
-                                        val (code, body) = putJson(
+                                        val (code, body) = putForm(
                                             "/api/v1/cellular/interface/network_mode",
-                                            JSONObject().put("mode", selectedMode)
+                                            mapOf("mode" to selectedMode)
                                         )
                                         if (code !in 200..299) error("رفض الراوتر التغيير: HTTP $code - ${body.take(250)}")
                                         val (verifyCode, verifyBody) = get("/api/v1/cellular/interface/network_mode")
@@ -1081,11 +1081,12 @@ class MainActivity : Activity() {
                     dnsResult.text = "جارٍ حفظ الإعداد..."
                     scope.launch {
                         val message = withContext(Dispatchers.IO) { runCatching {
-                            val payload = JSONObject()
-                                .put("enable", if (desiredEnabled) 1 else 0)
-                                .put("primary", p4)
-                                .put("secondary", s4)
-                            val pair = putJson("/api/v1/dns/ipv4", payload)
+                            val payload = linkedMapOf("enable" to if (desiredEnabled) "1" else "0")
+                            if (desiredEnabled) {
+                                payload["primary"] = p4
+                                payload["secondary"] = s4
+                            }
+                            val pair = putForm("/api/v1/dns/ipv4", payload)
                             if (pair.first !in 200..299) error("رفض الراوتر الحفظ: HTTP " + pair.first + ": " + pair.second.take(300))
                             val (verifyCode, verifyBody) = get("/api/v1/dns/ipv4")
                             if (verifyCode !in 200..299) error("قبل الراوتر الطلب لكن تعذرت قراءة التحقق: HTTP " + verifyCode)
@@ -1469,17 +1470,18 @@ class MainActivity : Activity() {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val config = JSONObject()
-                        .put("host", target)
-                        .put("numberOfRepetitions", count)
-                        .put("interface", "WAN")
-                    val (configCode, configBody) = putJson("/api/v1/internet_utilities/ping_config", config)
+                    val config = mapOf(
+                        "host" to target,
+                        "numberOfRepetitions" to count.toString(),
+                        "interface" to "WAN"
+                    )
+                    val (configCode, configBody) = putForm("/api/v1/internet_utilities/ping_config", config)
                     if (configCode !in 200..299) {
                         throw IllegalStateException("رفض إعداد Ping: HTTP $configCode - " + configBody.take(400))
                     }
-                    val (startCode, startBody) = putJson(
+                    val (startCode, startBody) = putForm(
                         "/api/v1/internet_utilities/ping",
-                        JSONObject().put("requested", true)
+                        mapOf("requested" to "true")
                     )
                     if (startCode !in 200..299) {
                         throw IllegalStateException("تعذر بدء Ping: HTTP $startCode - " + startBody.take(400))
@@ -1532,17 +1534,18 @@ class MainActivity : Activity() {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val config = JSONObject()
-                        .put("host", target)
-                        .put("maxHopCount", hops)
-                        .put("interface", "WAN")
-                    val (configCode, configBody) = putJson("/api/v1/internet_utilities/traceroute_config", config)
+                    val config = mapOf(
+                        "host" to target,
+                        "maxHopCount" to hops.toString(),
+                        "interface" to "WAN"
+                    )
+                    val (configCode, configBody) = putForm("/api/v1/internet_utilities/traceroute_config", config)
                     if (configCode !in 200..299) {
                         throw IllegalStateException("رفض إعداد Traceroute: HTTP $configCode - " + configBody.take(400))
                     }
-                    val (startCode, startBody) = putJson(
+                    val (startCode, startBody) = putForm(
                         "/api/v1/internet_utilities/traceroute",
-                        JSONObject().put("requested", true)
+                        mapOf("requested" to "true")
                     )
                     if (startCode !in 200..299) {
                         throw IllegalStateException("تعذر بدء Traceroute: HTTP $startCode - " + startBody.take(400))
