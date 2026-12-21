@@ -82,3 +82,12 @@ Next safe evidence needed: vendor/ISP documentation for this exact firmware or a
 - Generic Quectel `AT+QCFG="band"` instructions are documented for certain Quectel-based devices, but they require a known compatible module and an exposed modem command transport. Neither condition has been established for this stock firmware. Those commands must not be copied into the Android app.
 
 This check adds no supported write path. Keep band Apply disabled; do not rebuild solely for this documentation-only update.
+
+
+### Existing unit identifiers already on record
+
+The project already has the user's device identifiers: Sagemcom F@st 5866T, hardware version 1.0, P/N 253918508, firmware SGJy100058, GUI 5.37.5. No need to request these again.
+
+A public search for the exact P/N and firmware did not find a manufacturer document mapping this P/N/firmware combination to a cellular modem module or documenting band-lock control. A Whirlpool post specifically claims MediaTek T750 for the 5866T, but it is an owner/community statement, not a Sagemcom parts list or verified teardown for this unit. The Wi-Fi Alliance record confirms the product model and Linux operating system but does not identify the cellular modem; its listed 2.4/5 GHz bands are Wi-Fi certification data, not LTE/NR bands.
+
+Therefore the existing P/N and firmware identifiers narrow the target device but do not establish the modem chipset or a supported band-lock interface. No additional user-provided label photo is required at this stage. Continue to keep all band writes disabled pending vendor-grade evidence.
