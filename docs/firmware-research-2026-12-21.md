@@ -30,3 +30,16 @@
 
 ## Current conclusion
 A safe custom firmware image cannot be produced from the currently available router UI JavaScript files and API observations. The immediate blocker is the absence of a verified full stock firmware package and a confirmed board/partition/recovery description.
+
+
+## Additional inspection of this router's own UI source
+- The checked-in `router-source/scripts.js` contains generic firmware-update translation strings and a firmware-update UI description.
+- Crucially, the same source includes `noteDisablefirmware` with the English message: "NOTE: The Update process is only managed by ACS". The Polish translation says the process is possible only through the operator.
+- The strings also mention a `.gsdf` file for a firmware-update settings/import flow. This is not evidence that a full system firmware image is downloadable, nor does it establish a supported manual flashing route.
+- The checked-in `config.js` did not expose a clear firmware-upload REST route in the inspected text.
+- Interpretation: this firmware family appears to expose an operator/ACS-managed update path, at least in the relevant UI flow. Do not try to upload a guessed `.gsdf` or binary file.
+
+## Official support information checked
+- Vodafone Australia's support page recognizes the Sagemcom F@st 5866T and provides setup/troubleshooting guidance, but the inspected page does not publish a firmware image or manual download.
+- This is support documentation for Vodafone Australia and does not establish support or update entitlement for an Asiacell SIM / a different carrier SKU.
+- Public forum reports say the update is typically pushed by the carrier/ACS; some users report no manual update option in the web UI. These are community reports, not a guarantee for every firmware build.
