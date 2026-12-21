@@ -46,3 +46,35 @@ These are frontend expectations, not a guarantee that every field is populated o
 - The Wi-Fi band-steering route is not cellular carrier aggregation.
 
 No configuration-changing request was sent to the router during this investigation.
+
+
+## Additional cellular field map found in scripts.js
+
+The router frontend also defines a TR-181/XMO data tree named `mySagemcomBox.mobileInformation`. It is included by `DeviceInfo.getInfo()` only when the feature setting `myBox.deviceInfo.mobileInformation` is enabled. The frontend uses `$.xmo.getValuesTree(xpaths)` to retrieve this tree; these are not separate REST URLs.
+
+Mapped fields include:
+
+| UI/data key | TR-181 path |
+|---|---|
+| currentTechnology | `Device/Cellular/Interfaces/Interface[@uid="1"]/CurrentAccessTechnology` |
+| rscp | `Device/Cellular/Interfaces/Interface[@uid="1"]/RSCP` |
+| rssi | `Device/Cellular/Interfaces/Interface[@uid="1"]/RSSI` |
+| bandInfo | `Device/Cellular/Interfaces/Interface[@uid="1"]/ConnectionInfo/BandInfo` |
+| cellId | `Device/Cellular/Interfaces/Interface[@uid="1"]/ConnectionInfo/CellIdentity` |
+| pci | `Device/Cellular/Interfaces/Interface[@uid="1"]/ConnectionInfo/PCI` |
+| rsrp | `Device/Cellular/Interfaces/Interface[@uid="1"]/RSRP` |
+| rsrq | `Device/Cellular/Interfaces/Interface[@uid="1"]/RSRQ` |
+| sinr | `Device/Cellular/Interfaces/Interface[@uid="1"]/ConnectionInfo/Sinr` |
+| lteBandwidthUL | `Device/Cellular/Interfaces/Interface[@uid="1"]/ConnectionInfo/UlBandwidth` |
+| lteBandwidthDL | `Device/Cellular/Interfaces/Interface[@uid="1"]/ConnectionInfo/DlBandwidth` |
+| lteCAMode | `Device/Cellular/Interfaces/Interface[@uid="1"]/CaActive` |
+| SCC1BandInfo / SCC2BandInfo | `Device/Cellular/Interfaces/Interface[@uid="1"]/CAInfo/SC[@uid="1" or "2"]/BandInfo` |
+| SCC1Bandwidth / SCC2Bandwidth | `Device/Cellular/Interfaces/Interface[@uid="1"]/CAInfo/SC[@uid="1" or "2"]/BandWidth` |
+
+### Critical distinction
+
+These mappings prove the web UI knows the parameter names and intended data model. They do not prove the current firmware exposes them through the app's REST endpoints, nor that the feature flag is enabled on this router. The source code calls `getValuesTree` (XMO/TR-181 mechanism), not a direct REST GET for each field.
+
+### Next safe validation
+
+Use the authenticated router web UI's own Device Information page or browser developer tools to observe the XMO request made when the optional mobile-information section is enabled. Do not guess a REST path, alter TR-181 values, or send write requests. Do not disclose IMSI, IMEI, serial numbers, or full MAC addresses in captured logs.
