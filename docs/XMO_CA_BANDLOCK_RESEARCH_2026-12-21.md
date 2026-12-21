@@ -114,3 +114,18 @@ Source: https://github.com/iMicknl/python-sagemcom-api (API Mode documentation);
 ### Updated decision
 
 LTE band locking remains unavailable through any verified endpoint in the captured firmware. Continue using only confirmed REST routes. Do not present the legacy GUI values (Auto, 700, 800, 1800, 2100, 2600 MHz) as an active control until a vendor-supported REST operation or another verified writable interface is found.
+
+
+## Cross-check against the current python-sagemcom-api implementation (2026-12-21)
+
+The current upstream client has explicit `ApiMode.LEGACY`, `ApiMode.REST`, and `ApiMode.AUTO` handling. In REST mode it supports a limited set of high-level operations (device information, hosts, and reboot); its XPath methods explicitly reject REST mode. The source contains no LTE band-selection or cellular-band-lock helper, and its REST path list does not establish a band-lock route for this model.
+
+This refines the earlier protocol note: a REST-only router can still be handled by a newer client for selected operations, but that does not restore legacy XPath access or prove band locking is possible. The user's observed `/cgi/json-req` 404 is consistent with REST-only firmware. Do not run AUTO mode against this router as a diagnostic because the library's AUTO mode attempts legacy first; explicit REST mode is the appropriate mode for any future read-only compatibility comparison.
+
+Upstream implementation references:
+- https://github.com/iMicknl/python-sagemcom-api/blob/main/README.md (API mode behavior and REST limitations)
+- https://github.com/iMicknl/python-sagemcom-api/blob/main/sagemcom_api/client.py (REST request/login, REST helper methods, and XPath-only guards)
+
+### Result for LTE-only lock
+
+No verified LTE band-lock write route was found in the current router GUI assets, the captured REST route catalogue, or the current upstream REST client implementation. The app must not expose a working-looking band-lock control yet. Continue searching only for a firmware-specific, authenticated REST operation documented by the matching F@st 5866T firmware or surfaced by its own GUI.
