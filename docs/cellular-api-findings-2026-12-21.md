@@ -122,3 +122,22 @@ No configuration-changing request was sent. No CA/SCC fields were present in the
 ## Android display handling update
 
 The Android cellular summary normalizes explicit `CaActive` values (true/false, 1/0, enabled/disabled, active/inactive) into a clear CA state. When no explicit flag exists but SCC data is present, it reports partial SCC evidence without claiming CA is active. When neither CA nor SCC fields are returned, it reports the state as unknown rather than inactive. This is read-only interpretation of the existing REST response; no new endpoint or write operation was added.
+
+
+## Verified generic network-mode control (source cross-check)
+
+A second source inspection found the router's own `MobileConfigXSwanService` in `router-source/scripts.js`. It reads:
+- `GET /api/v1/cellular/interface/network_mode`
+- `GET /api/v1/cellular/interface/network_search_mode`
+
+Its save method sends:
+- `PUT /api/v1/cellular/interface/network_mode` with form field `mode`
+- `PUT /api/v1/cellular/interface/network_search_mode` with form field `network_search_mode`
+
+The network-mode selector constants in the same captured frontend are exactly `Auto`, `Disable 5G/4G`, and `4G only`. This is a general radio/network-technology mode selector. It is **not** an LTE band selector and does not provide B1/B3/B7/B20 or NR n-band locking.
+
+The Android app already exposes these three network-mode choices and implements a confirmation dialog, sends the `mode` form field, then rereads the endpoint and compares the returned value before reporting success. This is stronger evidence than a guessed API path, but the PUT operation itself has not yet been confirmed against the user's live router; HTTP 200 GET responses do not prove that a write will be accepted. A failed or mismatched verification must remain visible as failure.
+
+The adjacent legacy TR-181 `BandRequested` and `PreferredAccessTechnology` values remain unsupported by the captured REST-mode `xmo.js`: its `getValuesTree` is a stub, and this file does not implement `setValuesFlat`, `setValuesTree`, or `$.xmo.client.newRequest()`. No cellular band-lock REST route or modem AT/QMI/MBIM bridge was found in the checked-in source.
+
+No live PUT request was sent during this source inspection.
