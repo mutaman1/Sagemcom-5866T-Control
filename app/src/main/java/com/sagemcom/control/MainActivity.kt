@@ -1525,6 +1525,16 @@ class MainActivity : Activity() {
             connectionResult?.text = "أدخل اسم المستخدم وكلمة المرور."
             return
         }
+        // Persist only the cooldown timestamp (never credentials or session cookies).
+        // A 429 lockout survives app restarts so reopening the app cannot bypass it.
+        val blockedUntil = getSharedPreferences("router_safety", MODE_PRIVATE)
+            .getLong("login_blocked_until", 0L)
+        val remainingMs = blockedUntil - System.currentTimeMillis()
+        if (remainingMs > 0L) {
+            val minutes = ((remainingMs + 59_999L) / 60_000L).coerceAtLeast(1L)
+            connectionResult?.text = "الراوتر رفض محاولة سابقة (HTTP 429). أوقف التطبيق محاولات الدخول لمدة الحماية المتبقية: $minutes دقيقة تقريباً. لا تحاول تجاوز الانتظار."
+            return
+        }
         // Prevent rapid repeated submissions, which can trigger the router's HTTP 429 lockout.
         if (!loginInProgress.compareAndSet(false, true)) {
             connectionResult?.text = "تسجيل الدخول جارٍ بالفعل؛ انتظر انتهاء المحاولة الحالية."
@@ -1538,7 +1548,12 @@ class MainActivity : Activity() {
                         val (code, body) = postForm("/api/v1/login", mapOf("login" to user, "password" to pass))
                         if (code == 429) {
                             routerSessionReady = false
-                            "رفض الراوتر المحاولة مؤقتاً (HTTP 429). لا تعاود المحاولة الآن؛ انتظر انتهاء الحظر."
+                            // Conservative local safety pause; it does not claim to know
+                            // the router's actual lockout duration or bypass its policy.
+                            getSharedPreferences("router_safety", MODE_PRIVATE).edit()
+                                .putLong("login_blocked_until", System.currentTimeMillis() + 15L * 60L * 1000L)
+                                .apply()
+                            "رفض الراوتر المحاولة مؤقتاً (HTTP 429). أوقف التطبيق محاولات الدخول لمدة 15 دقيقة على الأقل؛ قد يفرض الراوتر انتظاراً أطول."
                         } else if (code in 200..299) {
                             // A successful login POST alone is not proof that the router
                             // accepted and retained an authenticated session. Verify it
