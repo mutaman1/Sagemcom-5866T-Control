@@ -118,3 +118,7 @@ The router reports the 5G feature flag as enabled, but the live network type rem
 The supplied output did not include the responses for `/api/v1/cellular/session` or `/api/v1/cellular/provider`, so session duration/counters and provider name remain unconfirmed by this sample. The Android client already requests those two routes in its 4G/5G refresh flow and its summary parser filters sensitive identifiers such as IMEI and IMSI.
 
 No configuration-changing request was sent. No CA/SCC fields were present in the supplied LTE response, so carrier aggregation remains unconfirmed.
+
+## Android display handling update
+
+The Android cellular summary normalizes explicit `CaActive` values (true/false, 1/0, enabled/disabled, active/inactive) into a clear CA state. When no explicit flag exists but SCC data is present, it reports partial SCC evidence without claiming CA is active. When neither CA nor SCC fields are returned, it reports the state as unknown rather than inactive. This is read-only interpretation of the existing REST response; no new endpoint or write operation was added.
