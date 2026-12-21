@@ -689,9 +689,9 @@ class MainActivity : Activity() {
                             scope.launch {
                                 val result = withContext(Dispatchers.IO) {
                                     runCatching {
-                                        val (code, body) = putForm(
+                                        val (code, body) = putJson(
                                             "/api/v1/cellular/interface/network_mode",
-                                            mapOf("mode" to selectedMode)
+                                            JSONObject().put("mode", selectedMode)
                                         )
                                         if (code !in 200..299) error("رفض الراوتر التغيير: HTTP $code - ${body.take(250)}")
                                         val (verifyCode, verifyBody) = get("/api/v1/cellular/interface/network_mode")
