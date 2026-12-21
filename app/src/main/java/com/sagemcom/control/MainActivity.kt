@@ -2075,7 +2075,7 @@ class MainActivity : Activity() {
         add(out, "الحامل الثانوي SCC2", scc2)
         add(out, "عرض SCC2", scc2Width)
         if (ca == null && scc1 == null && scc2 == null) {
-            out.append("لا تتوفر حالياً حقول CaActive أو SCC في استجابة REST؛ لا يمكن تأكيد تشغيل CA أو إيقافه، ولا يجوز استنتاجه من دعم 5G أو BandInfo الأساسي.\\n")
+            out.append("لا تتوفر حالياً حقول CaActive أو SCC في استجابة REST؛ لا يمكن تأكيد تشغيل CA أو إيقافه، ولا يجوز استنتاجه من دعم 5G أو BandInfo الأساسي.\n")
         }
         val rssiRoot = (json("/api/v1/cellular/interface/rssi") as? JSONObject)?.optJSONObject("cellular")
         if (clean(lte, "rssi") == null) add(out, "RSSI من endpoint المنفصل", clean(rssiRoot, "rssi"), " dBm")
