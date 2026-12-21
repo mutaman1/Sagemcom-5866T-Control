@@ -793,7 +793,7 @@ class MainActivity : Activity() {
         bandGroup("3G • UMTS", "B1 — 2100 MHz\nB5 — 850 MHz\nB8 — 900 MHz")
         bandGroup("4G • LTE FDD", "B1 — 2100 MHz\nB3 — 1800 MHz\nB5 — 850 MHz\nB7 — 2600 MHz\nB8 — 900 MHz\nB20 — 800 MHz\nB28 — 700 MHz\nB32 — 1500 MHz (SDL، استقبال فقط)")
         bandGroup("4G • LTE TDD", "B38 — 2600 MHz\nB40 — 2300 MHz\nB41 — 2500 MHz\nB42 — 3500 MHz\nB43 — 3700 MHz")
-        bandGroup("5G • NR NSA", "n1 — 2100 MHz\nn3 — 1800 MHz\nn5 — 850 MHz\nn7 — 2600 MHz\nn8 — 900 MHz\nn20 — 800 MHz\nn28 — 700 MHz\nn38 — 2600 MHz\nn40 — 2300 MHz\nn41 — 2500 MHz\nn77 — 3300–4200 MHz")
+        bandGroup("5G • NR NSA", "n1 — 2100 MHz\nn3 — 1800 MHz\nn5 — 850 MHz\nn7 — 2600 MHz\nn8 — 900 MHz\nn20 — 800 MHz\nn28 — 700 MHz\nn38 — 2600 MHz\nn40 — 2300 MHz\nn41 — 2500 MHz\nn77 — 3300–4200 MHz\nn78 — 3300–3800 MHz (بحسب إصدار المودم والملف التشغيلي)")
         bandGroup("5G • NR SA", "n1 / n3 / n5 / n7 / n8 / n20 / n28 / n38 / n40 / n41 / n77 / n78 (3500 MHz)")
         bands.addView(TextView(this).apply {
             text = "مهم: هذه قائمة مرجعية وليست نتيجة فحص مباشرة لجهازك، ولا تعني أن شبكة آسياسيل تبث كل هذه النطاقات في منطقتك. لا يمكن تحديد النطاق الحالي من bandinfo=1750 وحدها دون جدول ترميز موثوق."
