@@ -871,7 +871,7 @@ class MainActivity : Activity() {
                         val interesting = Regex("band|earfcn|arfcn|caactive|ca_info|scc|pcc|preferredaccess|bandrequested|frequency|freq")
                         paths.forEach { path ->
                             val (code, body) = get(path)
-                            if (code !in 200..299) failures.add("$"+"path: HTTP $"+"code")
+                            if (code !in 200..299) failures.add(path + ": HTTP " + code)
                             else {
                                 val root = JSONTokener(body).nextValue()
                                 fun scan(value: Any?, prefix: String, depth: Int) {
@@ -882,19 +882,24 @@ class MainActivity : Activity() {
                                             while (iterator.hasNext() && matches.size < 40) {
                                                 val key = iterator.next()
                                                 val child = value.opt(key)
-                                                val childPath = if (prefix.isEmpty()) key else "$"+"prefix.$"+"key"
+                                                val childPath = if (prefix.isEmpty()) key else prefix + "." + key
                                                 if (interesting.containsMatchIn(key)) {
                                                     when (child) {
-                                                        is JSONObject -> matches.add("$"+"path → $"+"childPath: [object]")
-                                                        is JSONArray -> matches.add("$"+"path → $"+"childPath: [array, ${" "+"child.length()}]".replace("${ ", "${"))
-                                                        null, JSONObject.NULL -> matches.add("$"+"path → $"+"childPath: null")
-                                                        else -> matches.add("$"+"path → $"+"childPath: ${" "+"child.toString().take(90)}".replace("${ ", "${"))
+                                                        is JSONObject -> matches.add(path + " → " + childPath + ": [object]")
+                                                        is JSONArray -> matches.add(path + " → " + childPath + ": [array, " + child.length() + "]")
+                                                        null, JSONObject.NULL -> matches.add(path + " → " + childPath + ": null")
+                                                        else -> matches.add(path + " → " + childPath + ": " + child.toString().take(90))
                                                     }
                                                 }
                                                 if (child is JSONObject || child is JSONArray) scan(child, childPath, depth + 1)
                                             }
                                         }
-                                        is JSONArray -> for (i in 0 until value.length()) { if (matches.size < 40) scan(value.opt(i), "$"+"prefix[$"+"i]", depth + 1) }
+                                        is JSONArray -> {
+                                            for (i in 0 until value.length()) {
+                                                if (matches.size >= 40) break
+                                                scan(value.opt(i), prefix + "[" + i + "]", depth + 1)
+                                            }
+                                        }
                                     }
                                 }
                                 scan(root, "", 0)
@@ -906,17 +911,24 @@ class MainActivity : Activity() {
                 if (currentPage == "4G / 5G") {
                     probe.onSuccess { (found, failures, checked) ->
                         val report = buildString {
-                            append("اكتمل فحص $"+"checked واجهتين: LTE و5G.\n")
+                            append("اكتمل فحص " + checked + " واجهتين: LTE و5G.\n")
                             if (found.isEmpty()) append("لم تظهر حقول متداخلة مرتبطة بالنطاق أو CA أو التردد.\n")
-                            else { append("الحقول المطابقة (قراءة فقط):\n"); found.forEach { append("• ").append(it).append('\n') } }
-                            if (failures.isNotEmpty()) { append("واجهات لم تُقرأ:\n"); failures.forEach { append("• ").append(it).append('\n') } }
+                            else {
+                                append("الحقول المطابقة (قراءة فقط):\n")
+                                found.forEach { append("• ").append(it).append('\n') }
+                            }
+                            if (failures.isNotEmpty()) {
+                                append("واجهات لم تُقرأ:\n")
+                                failures.forEach { append("• ").append(it).append('\n') }
+                            }
                             append("ظهور حقل لا يثبت وجود أمر كتابة أو قفل. لم يُرسل أي تغيير، وزر التطبيق يبقى معطلاً.")
                         }
                         bandSupportStatus.text = report
-                    }.onFailure { bandSupportStatus.text = "تعذر فحص الحقول: " + (it.message ?: "خطأ غير معروف") + ". لم يُرسل أي أمر تغيير." }
+                    }.onFailure {
+                        bandSupportStatus.text = "تعذر فحص الحقول: " + (it.message ?: "خطأ غير معروف") + ". لم يُرسل أي أمر تغيير."
+                    }
                 }
             }
-        })
         bandLock.addView(bandSupportStatus)
         bandLock.addView(Button(this).apply {
             text = "تطبيق قفل النطاقات على الراوتر"
