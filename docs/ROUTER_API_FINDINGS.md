@@ -9,9 +9,9 @@ All requests below require a valid authenticated router session.
 | Purpose | Method | Path | Request body |
 |---|---|---|---|
 | Read network mode | GET | `/api/v1/cellular/interface/network_mode` | — |
-| Change network mode | PUT | `/api/v1/cellular/interface/network_mode` | `{"mode":"Auto"}` (or a value exposed by the router UI) |
+| Change network mode | PUT | `/api/v1/cellular/interface/network_mode` | form field `mode=Auto` (or a value exposed by the router UI) |
 | Read network search mode | GET | `/api/v1/cellular/interface/network_search_mode` | — |
-| Change network search mode | PUT | `/api/v1/cellular/interface/network_search_mode` | `{"network_search_mode":"Auto"}` (or `Manual`) |
+| Change network search mode | PUT | `/api/v1/cellular/interface/network_search_mode` | form field `network_search_mode=Auto` (or `Manual`) |
 | Read LTE interface | GET | `/api/v1/cellular/interface` | — |
 | Read 5G interface | GET | `/api/v1/cellular/interface_5g` | — |
 | Read LTE RSSI | GET | `/api/v1/cellular/interface/rssi` | — |
@@ -19,7 +19,7 @@ All requests below require a valid authenticated router session.
 | Read network type | GET | `/api/v1/cellular/network_type` | — |
 | Read connected hosts | GET | `/api/v1/hosts` | — |
 
-The network-mode and network-search-mode paths and JSON field names are taken from the router's `MobileConfigXSwanService` implementation in `scripts.js`. Do not assume that a successful PUT means a requested radio band is locked.
+The network-mode and network-search-mode paths and field names are taken from the router's `MobileConfigXSwanService` implementation in `scripts.js`. The captured `xmo.js` sends object payloads using `application/x-www-form-urlencoded`; Android writes should use form encoding, not JSON. Do not assume that a successful PUT means a requested radio band is locked.
 
 ## Other observed read endpoints
 
