@@ -143,3 +143,8 @@ The user tested the following endpoints while using the router:
 Next safe reads are the per-radio endpoints `GET /api/v1/wireless/24` and `GET /api/v1/wireless/5`. Do not infer their payload schema from the failed aggregate endpoint. For DNS, the GUI source confirms PUT to `/api/v1/dns/ipv4`; the live GET response identifies the `enable`, `primary`, and `secondary` fields, but do not issue a write until the user explicitly chooses DNS addresses and confirms the change.
 
 For ACL, do not enable BLACKLIST/WHITELIST or add/remove rules without the user's explicit selection and confirmation. The current live state is disabled with no rules.
+
+
+## Live ACL enforcement caveat (2026-12-21)
+
+A user test on the Sagemcom F@st 5866T confirmed that a MAC rule was present and ACL mode read back as BLACKLIST, but the target itel-A70 continued to access the internet over Wi-Fi after mobile data was disabled and Wi-Fi was reconnected. Therefore REST read-back confirms configuration persistence only; it does not prove packet-level enforcement on this firmware. The Android app must not label this state as a successful block. Treat ACL enforcement as unverified on this unit until a controlled test shows the target loses Wi-Fi access. Do not change undocumented ACL payloads or endpoints speculatively.
