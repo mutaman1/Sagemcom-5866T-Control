@@ -1899,36 +1899,8 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun formatResponse(raw: String): String {
-        return try {
-            val value = JSONTokener(raw).nextValue()
-            val lines = mutableListOf<String>()
-            fun walk(item: Any?, prefix: String, depth: Int) {
-                if (depth > 5 || lines.size >= 70) return
-                when (item) {
-                    is JSONObject -> {
-                        val keys = item.keys()
-                        while (keys.hasNext()) {
-                            val key = keys.next()
-                            walk(item.opt(key), if (prefix.isBlank()) key else "$prefix.$key", depth + 1)
-                        }
-                    }
-                    is JSONArray -> {
-                        for (i in 0 until minOf(item.length(), 20)) {
-                            walk(item.opt(i), "$prefix[$i]", depth + 1)
-                        }
-                    }
-                    JSONObject.NULL -> lines.add("$prefix: —")
-                    null -> lines.add("$prefix: —")
-                    else -> lines.add("$prefix: $item")
-                }
-            }
-            walk(value, "", 0)
-            if (lines.isEmpty()) raw.take(1800) else lines.joinToString("\n")
-        } catch (_: Exception) {
-            raw.take(1800).ifBlank { "لا توجد بيانات في الاستجابة." }
-        }
-    }
+    // All diagnostic formatting goes through the redacting formatter.
+    private fun formatResponse(raw: String): String = formatDiagnosticResponse(raw)
 
 
     private fun lteBandFromEarfcn(channel: Int): String? {
