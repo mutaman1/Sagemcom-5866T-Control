@@ -519,7 +519,7 @@ class MainActivity : Activity() {
         intro.addView(action("تحديث بيانات 4G / 5G") {
             result.text = "جارٍ الاتصال بالراوتر وقراءة بيانات الشبكة..."
             scope.launch {
-                val value = withContext(Dispatchers.IO) {
+                val responses = withContext(Dispatchers.IO) {
                     val paths = listOf(
                         "/api/v1/device/features",
                         "/api/v1/cellular/network_type",
@@ -530,20 +530,13 @@ class MainActivity : Activity() {
                         "/api/v1/cellular/interface/rssi",
                         "/api/v1/cellular/interface_5g/rssi"
                     )
-                    buildString {
-                        paths.forEach { p ->
-                            append("\n").append(p).append("\\n")
-                            try {
-                                val (code, body) = get(p)
-                                append("HTTP ").append(code).append("\\n")
-                                append(formatResponse(body)).append("\\n")
-                            } catch (e: Exception) {
-                                append("تعذر القراءة: ").append(e.message).append("\\n")
-                            }
+                    linkedMapOf<String, Pair<Int, String>>().apply {
+                        paths.forEach { path ->
+                            put(path, runCatching { get(path) }.getOrElse { -1 to (it.message ?: "تعذر الاتصال") })
                         }
                     }
                 }
-                if (currentPage == "4G / 5G") result.text = summarizeNetwork(value)
+                if (currentPage == "4G / 5G") result.text = summarizeNetwork(responses)
             }
         })
         intro.addView(result)
@@ -1562,61 +1555,97 @@ class MainActivity : Activity() {
         return ranges.firstOrNull { channel in it.first }?.second
     }
 
-    private fun summarizeNetwork(raw: String): String {
-        val entries = raw.lines().mapNotNull { line ->
-            val split = line.split(":", limit = 2)
-            if (split.size != 2) null else {
-                val key = split[0].substringAfterLast('.').substringAfterLast(']').substringAfterLast('/').lowercase()
-                key to split[1].trim().trim('"')
+    private fun summarizeNetwork(responses: Map<String, Pair<Int, String>>): String {
+        fun json(path: String): Any? = responses[path]?.second?.let {
+            runCatching { JSONTokener(it).nextValue() }.getOrNull()
+        }
+        fun firstInterface(value: Any?): JSONObject? {
+            val root = when (value) {
+                is JSONArray -> value.optJSONObject(0)
+                is JSONObject -> value
+                else -> null
+            } ?: return null
+            val cellular = root.optJSONObject("cellular") ?: root
+            return cellular.optJSONArray("interfaces")?.optJSONObject(0)
+                ?: cellular.optJSONObject("interface") ?: cellular
+        }
+        fun clean(obj: JSONObject?, key: String): String? {
+            if (obj == null || !obj.has(key) || obj.isNull(key)) return null
+            return obj.optString(key).trim().takeIf {
+                it.isNotEmpty() && it.lowercase() !in setOf("null", "unknown", "n/a", "—")
             }
         }
-        fun valuesFor(vararg keys: String): List<String> =
-            entries.filter { (key, _) -> keys.any { key == it || key.contains(it) } }
-                .map { it.second }.filter { it.isNotBlank() && it.lowercase() !in setOf("null", "unknown", "n/a", "—") }.distinct()
-        fun firstLabel(label: String, vararg keys: String): String? =
-            valuesFor(*keys).firstOrNull()?.let { "$label: $it" }
+        fun add(out: StringBuilder, label: String, value: String?, unit: String = "") {
+            if (value != null) out.append(label).append(": ").append(value).append(unit).append('\n')
+        }
 
-        val out = StringBuilder()
-        out.append("معلومات الشبكة الحالية\n")
-        firstLabel("نوع الشبكة", "network_type", "networktype", "rat")?.let { out.append(it).append('\n') }
+        val out = StringBuilder("معلومات الشبكة المقروءة من الراوتر\n")
+        val network = (json("/api/v1/cellular/network_type") as? JSONObject)?.optJSONObject("cellular")
+        add(out, "نوع الشبكة", clean(network, "network_type"))
 
-        val directBands = valuesFor("band", "bandinfo", "pccbandinfo", "scc1bandinfo", "scc2bandinfo")
-            .mapNotNull { value ->
-                Regex("(?i)(?:LTE\\s*)?BAND\\s*[- ]?(\\d+)|\\bB(\\d+)\\b").find(value)?.let {
-                    "B" + (it.groupValues[1].ifBlank { it.groupValues[2] })
-                }
-            }
-        // BandInfo is not documented as EARFCN on this firmware.
-        // Never infer B1/B3 from a bare numeric BandInfo value (for example 1750).
-        // Convert only fields explicitly named EARFCN/ARFCN.
-        val earfcnBands = entries.filter { (key, _) -> key.contains("earfcn") || key == "arfcn" }
-            .mapNotNull { (_, value) -> value.toIntOrNull()?.let { lteBandFromEarfcn(it) } }
-        val bandNames = (directBands + earfcnBands).distinct()
-        if (bandNames.isNotEmpty()) {
-            out.append("نطاقات LTE المكتشفة: ").append(bandNames.joinToString(" + ")).append('\n')
+        val lte = firstInterface(json("/api/v1/cellular/interface"))
+        val lteInfo = lte?.optJSONObject("connect_info")
+        out.append("\nبيانات LTE / 4G\n")
+        add(out, "حالة الواجهة", clean(lte, "status"))
+        add(out, "تفعيل الواجهة كما أرسله الراوتر", clean(lte, "enable"))
+        add(out, "RSSI", clean(lte, "rssi"), " dBm")
+        add(out, "RSRP", clean(lte, "rsrp"), " dBm")
+        add(out, "RSRQ", clean(lte, "rsrq"), " dB")
+        add(out, "SINR", clean(lteInfo, "sinr"), " dB")
+        add(out, "PCI", clean(lteInfo, "pci"))
+        add(out, "BandInfo الخام", clean(lteInfo, "bandinfo") ?: clean(lte, "bandinfo"))
+        add(out, "عرض الرفع الخام", clean(lteInfo, "ui_bandwidth"))
+        add(out, "عرض التنزيل الخام", clean(lteInfo, "di_bandwidth"))
+        add(out, "معرّف الخلية", clean(lteInfo, "gci"))
+        if (lte == null) out.append("لم تصل بيانات واجهة LTE بنجاح.\n")
+
+        val nr = firstInterface(json("/api/v1/cellular/interface_5g"))
+        val nrInfo = nr?.optJSONObject("connect_info")
+        out.append("\nبيانات NR / 5G\n")
+        if (nr == null) {
+            out.append("لم تصل بيانات واجهة 5G بنجاح.\n")
         } else {
-            val rawBandInfo = valuesFor("bandinfo", "pccbandinfo", "scc1bandinfo", "scc2bandinfo")
-            if (rawBandInfo.isNotEmpty()) {
-                out.append("بيانات النطاق كما أرسلها الراوتر: ").append(rawBandInfo.joinToString(" / "))
-                    .append("\nلم أسمّها B1 أو B3 لأن الراوتر لم يوضح أنها رقم نطاق أو EARFCN.\n")
+            val nrBand = clean(nrInfo, "bandinfo") ?: clean(nr, "bandinfo")
+            val nrPci = clean(nrInfo, "pci")
+            val nrRsrp = clean(nr, "rsrp")
+            val nrActive = !nrBand.isNullOrBlank() ||
+                (nrPci != null && nrPci != "0") ||
+                (nrRsrp != null && nrRsrp != "-140")
+            if (!nrActive) {
+                out.append("لا توجد بيانات NR فعالة في هذه القراءة. القيم الافتراضية مثل -140 dBm ليست قياس تغطية مؤكداً.\n")
             } else {
-                out.append("نطاق LTE: لم يرسله الراوتر في هذه القراءة.\n")
+                add(out, "RSSI", clean(nr, "rssi"), " dBm")
+                add(out, "RSRP", nrRsrp, " dBm")
+                add(out, "RSRQ", clean(nr, "rsrq"), " dB")
+                add(out, "SINR", clean(nrInfo, "sinr"), " dB")
+                add(out, "PCI", nrPci)
+                add(out, "BandInfo الخام", nrBand)
             }
         }
-        firstLabel("EARFCN", "earfcn")?.let { out.append(it).append('\n') }
-        firstLabel("NR-ARFCN", "nr_arfcn")?.let { out.append(it).append('\n') }
-        firstLabel("RSSI", "rssi")?.let { out.append(it).append(" dBm\n") }
-        firstLabel("RSRP", "rsrp")?.let { out.append(it).append(" dBm\n") }
-        firstLabel("RSRQ", "rsrq")?.let { out.append(it).append(" dB\n") }
-        firstLabel("SINR", "sinr", "snr")?.let { out.append(it).append(" dB\n") }
-        firstLabel("PCI", "pci")?.let { out.append(it).append('\n') }
-        firstLabel("حالة تجميع الترددات CA", "caactive", "ca_active", "ltecamode")?.let { out.append(it).append('\n') }
-        firstLabel("خلية التجميع الثانوية 1", "scc1bandinfo")?.let { out.append(it).append('\n') }
-        firstLabel("خلية التجميع الثانوية 2", "scc2bandinfo")?.let { out.append(it).append('\n') }
-        firstLabel("عرض التنزيل", "dlbandwidth", "ltebandwidthdl")?.let { out.append(it).append('\n') }
-        firstLabel("عرض الرفع", "ulbandwidth", "ltebandwidthul")?.let { out.append(it).append('\n') }
-        firstLabel("معرّف الخلية", "cellidentity", "cellid")?.let { out.append(it).append('\n') }
-        if (out.toString().lines().size <= 2) out.append("لم يرسل الراوتر حقول الإشارة أو النطاقات في هذه الاستجابة.")
+
+        out.append("\nدمج الترددات CA\n")
+        val ca = clean(lte, "CaActive") ?: clean(lte, "ca_active") ?: clean(lte, "lteCAMode")
+        val scc1 = clean(lte, "SCC1BandInfo")
+        val scc2 = clean(lte, "SCC2BandInfo")
+        add(out, "حالة CA", ca)
+        add(out, "SCC1", scc1)
+        add(out, "SCC2", scc2)
+        if (ca == null && scc1 == null && scc2 == null) {
+            out.append("حقول CA وSCC غير متاحة في استجابة REST الحالية؛ تعريفاتها تتطلب قارئ XMO/TR-181 غير متوفر في الملفات المستخرجة.\n")
+        }
+        val rssiRoot = (json("/api/v1/cellular/interface/rssi") as? JSONObject)?.optJSONObject("cellular")
+        if (clean(lte, "rssi") == null) add(out, "RSSI من endpoint المنفصل", clean(rssiRoot, "rssi"), " dBm")
+
+        val errors = responses.filterValues { it.first !in 200..299 }
+        if (errors.isNotEmpty()) {
+            out.append("\nواجهات لم تُقرأ بنجاح\n")
+            errors.forEach { (path, pair) ->
+                out.append(path).append(": HTTP ").append(pair.first)
+                if (pair.second.isNotBlank()) out.append(" — ").append(pair.second.take(120))
+                out.append('\n')
+            }
+        }
+        out.append("\nلا يستنتج التطبيق B1/B3 من BandInfo رقمي غير موثق، ولا يعرض IMEI أو IMSI.")
         return out.toString().trim()
     }
 
