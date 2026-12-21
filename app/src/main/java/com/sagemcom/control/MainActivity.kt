@@ -1339,6 +1339,51 @@ class MainActivity : Activity() {
         about.addView(statusLine("إصدار الواجهة", "5.37.5 (المعلومة المتوفرة سابقاً)", true))
         about.addView(statusLine("عنوان الإدارة", "http://192.168.1.1", true))
         about.addView(statusLine("اتصال التطبيق", "استخدم فحص الاتصال في الرئيسية", false))
+        val liveInfo = TextView(this).apply {
+            text = "لم تتم قراءة معلومات الجهاز الحية بعد."
+            textSize = 12f
+            setTextColor(ink)
+            setPadding(0, dp(8), 0, dp(6))
+        }
+        about.addView(action("قراءة معلومات الجهاز من الراوتر") {
+            if (!routerSessionReady) { liveInfo.text = "سجّل الدخول إلى الراوتر أولاً."; return@action }
+            liveInfo.text = "جارٍ قراءة معلومات الجهاز..."
+            scope.launch {
+                val report = withContext(Dispatchers.IO) { runCatching {
+                    val (code, body) = get("/api/v1/device")
+                    if (code !in 200..299) error("مسار معلومات الجهاز أعاد HTTP $code: ${body.take(250)}")
+                    val parsed = JSONTokener(body).nextValue()
+                    val safeKeys = setOf("manufacturer", "manufactureroui", "modelname", "model_name", "productclass", "product_class", "hardwareversion", "hardware_version", "softwareversion", "software_version", "firmwareversion", "firmware_version", "guiversion", "gui_version", "bootloaderversion", "bootloader_version", "uptime")
+                    val blocked = listOf("serial", "imei", "imsi", "iccid", "mac", "password", "token", "secret", "key", "ssid", "phone", "number", "address")
+                    val rows = mutableListOf<String>()
+                    fun walk(value: Any?, depth: Int) {
+                        if (depth > 4 || rows.size >= 18) return
+                        when (value) {
+                            is JSONObject -> {
+                                val keys = value.keys()
+                                while (keys.hasNext() && rows.size < 18) {
+                                    val key = keys.next()
+                                    val normalized = key.lowercase().replace(Regex("[^a-z0-9]"), "")
+                                    if (blocked.any { normalized.contains(it) }) continue
+                                    val child = value.opt(key)
+                                    if (safeKeys.any { normalized == it.replace("_", "") }) {
+                                        if (child != null && child != JSONObject.NULL && child !is JSONObject && child !is JSONArray) {
+                                            val v = child.toString().trim()
+                                            if (v.isNotEmpty() && v.length <= 100) rows.add("$key: $v")
+                                        }
+                                    } else if (child is JSONObject || child is JSONArray) walk(child, depth + 1)
+                                }
+                            }
+                            is JSONArray -> for (i in 0 until minOf(value.length(), 4)) walk(value.opt(i), depth + 1)
+                        }
+                    }
+                    walk(parsed, 0)
+                    if (rows.isEmpty()) "وصلت استجابة الجهاز، لكن لم تتضمن حقول تعريف آمنة معروفة.\n${body.take(700)}" else rows.distinct().joinToString("\\n")
+                } }
+                if (currentPage == "النظام") liveInfo.text = report.getOrElse { "تعذرت قراءة معلومات الجهاز: ${it.message}" }
+            }
+        })
+        about.addView(liveInfo)
         content.addView(about)
 
         val maintenance = card()
@@ -1358,7 +1403,6 @@ class MainActivity : Activity() {
 
         content.addView(infoCard("تنبيه مهم", "لا تثبّت Firmware غير مخصص تماماً للطراز ومراجعة العتاد والمنطقة. ملف خاطئ قد يعطّل الراوتر نهائياً."))
     }
-
     private fun connectionPage() {
         val settings = card()
         settings.addView(sectionTitle("الاتصال بالراوتر"))
