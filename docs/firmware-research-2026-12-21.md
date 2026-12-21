@@ -141,3 +141,10 @@ Do not create or rename a file to `.gsdf`, `.bin`, or `.img` to try to satisfy t
 - This confirms both read endpoints work in the authenticated session and the current reported values are Auto. No PUT/write request has been sent.
 - The source code's MobileConfigXSwanService shows PUT payload shapes `{mode: value}` and `{network_search_mode: value}`, but the exact allowed enum values were not verified against this device. Do not send guessed values.
 - These settings are general network selection modes, not band locks (B1/B3/n78) or a manual carrier-aggregation switch. Current network_mode=Auto does not prove that the active radio link is 5G; the previously observed network_type was 4G.
+
+## Owner-provided packaging label and box photos (2026-12-21)
+- The Sagemcom product label explicitly identifies the unit as F@st 5866T and shows P/N 253918508. The device's web UI previously confirmed Software Version SGJy100058, Hardware Version 1.0, GUI 5.37.5.
+- Packaging identifies the product as a 5G Home Broadband Modem with Wi-Fi 6; listed specs include 2.4/5 GHz Wi-Fi 6, two Gigabit Ethernet LAN ports, and one Gigabit Ethernet WAN port. The branding is iiNet.
+- Sensitive identifiers visible on the label/photos (serial number, IMEI, MAC address, barcodes) are deliberately not reproduced in this report.
+- Official iiNet setup documentation lists a Sagemcom 5866 5G modem, consistent with the unit's branding/model. Community Whirlpool posts specifically claim the 5866T uses MediaTek T750; this is stronger model-specific evidence than the unrelated Qualcomm X55/IPQ807x LEDE issue submission, but remains community-reported and is not direct silicon verification for this individual unit. Treat MediaTek T750 as the leading hypothesis, not a confirmed board fact.
+- No board photo, SoC marking, boot log, /proc/cpuinfo, kernel device-tree, or verified firmware image has yet confirmed the SoC or memory/partition layout. Do not flash alternate firmware based only on the packaging or community claim.
