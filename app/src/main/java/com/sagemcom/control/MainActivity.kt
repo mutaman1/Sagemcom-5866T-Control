@@ -808,6 +808,83 @@ class MainActivity : Activity() {
 
         renderBand("شبكة 2.4 GHz", "24", "/api/v1/wireless/24")
         renderBand("شبكة 5 GHz", "5", "/api/v1/wireless/5")
+        // This is Wi-Fi client band steering (2.4/5 GHz), not LTE carrier aggregation.
+        val steeringPanel = card()
+        steeringPanel.addView(sectionTitle("توجيه أجهزة Wi-Fi بين 2.4 و5 GHz"))
+        steeringPanel.addView(TextView(this).apply {
+            text = "هذه الخاصية تساعد الراوتر على توجيه أجهزة Wi-Fi بين شبكتي 2.4 و5 GHz. لا تفعّل دمج ترددات LTE/5G ولا تغيّر نطاقات شبكة الهاتف."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(4), 0, dp(8))
+        })
+        var steeringEnabled: Boolean? = null
+        val steeringStatus = TextView(this).apply {
+            text = "لم تتم قراءة حالة توجيه Wi-Fi بعد."
+            textSize = 13f
+            setTextColor(ink)
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        fun parseSteering(body: String): Boolean {
+            val root = JSONTokener(body).nextValue()
+            val item = if (root is JSONArray) root.optJSONObject(0) else root as? JSONObject
+            val raw = item?.opt("BandSteeringEnable")?.toString()
+                ?: error("الراوتر لم يُرجع BandSteeringEnable")
+            return when (raw.trim().lowercase()) {
+                "1", "true" -> true
+                "0", "false" -> false
+                else -> error("قيمة BandSteeringEnable غير معروفة: $raw")
+            }
+        }
+        steeringPanel.addView(action("قراءة حالة توجيه Wi-Fi") {
+            if (!routerSessionReady) { steeringStatus.text = "سجّل الدخول أولاً."; return@action }
+            steeringStatus.text = "جارٍ قراءة الحالة..."
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { runCatching {
+                    val (code, body) = get("/api/v1/wireless/bandsteering")
+                    if (code !in 200..299) error("HTTP $code: ${body.take(250)}")
+                    parseSteering(body)
+                } }
+                if (currentPage != "Wi-Fi") return@launch
+                result.onSuccess { enabled ->
+                    steeringEnabled = enabled
+                    steeringStatus.text = "توجيه نطاقات Wi-Fi: " + if (enabled) "مفعّل" else "معطّل"
+                }.onFailure { steeringStatus.text = "تعذرت القراءة: ${it.message}" }
+            }
+        })
+        steeringPanel.addView(action("تغيير حالة توجيه Wi-Fi") {
+            if (!routerSessionReady) { steeringStatus.text = "سجّل الدخول أولاً."; return@action }
+            val old = steeringEnabled
+            if (old == null) { steeringStatus.text = "اقرأ الحالة الحالية أولاً."; return@action }
+            val desired = !old
+            android.app.AlertDialog.Builder(this)
+                .setTitle("تأكيد تغيير توجيه Wi-Fi")
+                .setMessage(if (desired) "سيتم تفعيل توجيه أجهزة Wi-Fi بين 2.4 و5 GHz." else "سيتم تعطيل توجيه أجهزة Wi-Fi بين 2.4 و5 GHz.")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("تأكيد") { _, _ ->
+                    steeringStatus.text = "جارٍ إرسال التغيير والتحقق..."
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) { runCatching {
+                            val (code, body) = putForm(
+                                "/api/v1/wireless/bandsteering",
+                                mapOf("enable" to desired.toString())
+                            )
+                            if (code !in 200..299) error("رفض الراوتر التغيير: HTTP $code: ${body.take(250)}")
+                            val (verifyCode, verifyBody) = get("/api/v1/wireless/bandsteering")
+                            if (verifyCode !in 200..299) error("تعذرت قراءة التحقق: HTTP $verifyCode")
+                            val actual = parseSteering(verifyBody)
+                            if (actual != desired) error("الراوتر لم يؤكد الحالة المطلوبة؛ الحالة المقروءة: ${if (actual) "مفعّل" else "معطّل"}")
+                            actual
+                        } }
+                        if (currentPage != "Wi-Fi") return@launch
+                        result.onSuccess { actual ->
+                            steeringEnabled = actual
+                            steeringStatus.text = "تم التحقق: توجيه Wi-Fi " + if (actual) "مفعّل" else "معطّل"
+                        }.onFailure { steeringStatus.text = "لم يكتمل التغيير: ${it.message}" }
+                    }
+                }.show()
+        })
+        steeringPanel.addView(steeringStatus)
+        content.addView(steeringPanel)
         content.addView(infoCard("لماذا لا يوجد زر حفظ؟", "ملفات الواجهة تشير إلى حفظ بعض إعدادات Wi-Fi عبر XPath القديم، وليس عبر REST الذي تستخدمه هذه النسخة. لن نفعّل تغيير SSID أو كلمة المرور أو القناة حتى نثبت واجهة الكتابة الفعلية لتجنب فقدان الاتصال."))
         content.addView(infoCard("شبكة الضيوف وWPS", "المسارات موجودة في ملفات الواجهة، لكن لم يتم التحقق من استجابة هذه الوظائف على الراوتر؛ ستضاف بعد اختبارها."))
     }
