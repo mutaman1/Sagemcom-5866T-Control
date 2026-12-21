@@ -2097,6 +2097,11 @@ class MainActivity : Activity() {
         add(out, "RSRQ", lteRsrq, " dB")
         add(out, "SINR", lteSinr, " dB")
         add(out, "PCI", clean(lteInfo, "pci"))
+        val reportedEarfcn = findScalar(lte, setOf("earfcn", "dlearfcn", "downlinkearfcn", "lteearfcn"))?.toIntOrNull()
+        if (reportedEarfcn != null) {
+            add(out, "EARFCN كما أرسله الراوتر", reportedEarfcn.toString())
+            add(out, "نطاق LTE المحسوب من EARFCN الصريح", lteBandFromEarfcn(reportedEarfcn) ?: "خارج جدول النطاقات المضمّن")
+        }
         add(out, "BandInfo الخام (غير مفكك)", clean(lteInfo, "bandinfo") ?: clean(lte, "bandinfo"))
         add(out, "عرض الرفع الخام (الوحدة غير مؤكدة)", clean(lteInfo, "ui_bandwidth"))
         add(out, "عرض التنزيل الخام (الوحدة غير مؤكدة)", clean(lteInfo, "di_bandwidth"))
