@@ -46,3 +46,13 @@ At least one of:
 2. A verified exact modem-module identity plus a documented, supported command transport exposed by this firmware, with read-back and rollback semantics.
 
 Until then, keep band selection informational/read-only and preserve the current network mode controls separately from band lock.
+
+
+### Further 5866T community-thread review (2026-12-21)
+
+A separate LEDE/QWRT support discussion provides more detail but does not resolve the stock-firmware band-lock question:
+- One contributor describes a 5866T unit running a QWRT/QSDK-derived build and reports an 8 GB eMMC device identified as MMC 8GTF4R, with Qualcomm-style boot partitions. This is evidence about that modified unit/build, not proof that the user's stock SGJy100058 unit exposes the same modem or transport.
+- The original issue author labels the platform Qualcomm Snapdragon X55, while a separate Whirlpool owner report labels the 5866T platform MediaTek T750. Neither is a vendor-confirmed identification for this user's hardware; the reports may concern different board revisions or modified devices.
+- The LEDE discussion mentions secure boot and QWRT firmware. It does not provide a supported band-selection command or a stock Sagemcom REST write endpoint.
+
+Operational decision unchanged: do not flash QWRT/OpenWrt, access boot interfaces, or send chipset-specific AT commands as part of this Android-app task. No primary-modem band-lock write path for stock SGJy100058 has been demonstrated.
