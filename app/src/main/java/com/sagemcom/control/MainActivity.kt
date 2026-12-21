@@ -1043,7 +1043,7 @@ class MainActivity : Activity() {
                 val report = withContext(Dispatchers.IO) { runCatching {
                     val (code, body) = get("/api/v1/cellular/access_point")
                     if (code !in 200..299) error("HTTP $code: ${body.take(400)}")
-                    formatResponse(body)
+                    formatDiagnosticResponse(body)
                 } }
                 if (currentPage == "الإنترنت") apnResult.text =
                     report.getOrElse { "تعذرت قراءة APN: ${it.message}" }
