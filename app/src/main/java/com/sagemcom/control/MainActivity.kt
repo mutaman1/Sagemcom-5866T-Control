@@ -1170,6 +1170,8 @@ class MainActivity : Activity() {
     private fun blockMacOnRouter(macInput: String, deviceName: String): String {
         val mac = macInput.trim().uppercase()
         val before = readAclSnapshot()
+        if (before.mode == 1) error("فلترة MAC تعمل حالياً بوضع WHITELIST (السماح للقائمة فقط). لم أغيّر الوضع حتى لا أعكس سياسة الوصول. غيّر الوضع يدوياً إلى DISABLED من لوحة الراوتر ثم أعد المحاولة.")
+        if (before.mode != 0 && before.mode != -1) error("وضع ACL غير معروف (" + before.mode + ")؛ أوقفت العملية دون تغيير.")
         val existing = (0 until before.rules.length()).mapNotNull { before.rules.optJSONObject(it) }
             .firstOrNull { it.optString("macaddress").equals(mac, ignoreCase = true) }
         if (existing == null) {
