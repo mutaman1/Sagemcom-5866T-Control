@@ -2,7 +2,7 @@
 
 This document records findings from the router GUI assets supplied in `router-source/` and the observed responses. It separates confirmed behavior from unsupported assumptions.
 
-## Confirmed REST operations
+## GUI-defined REST operations and live-confirmed reads
 
 All requests below require a valid authenticated router session.
 
@@ -20,6 +20,21 @@ All requests below require a valid authenticated router session.
 | Read connected hosts | GET | `/api/v1/hosts` | — |
 
 The network-mode and network-search-mode paths and field names are taken from the router's `MobileConfigXSwanService` implementation in `scripts.js`. The captured `xmo.js` sends object payloads using `application/x-www-form-urlencoded`; Android writes should use form encoding, not JSON. Do not assume that a successful PUT means a requested radio band is locked.
+
+## Internet diagnostics
+
+The router GUI's `InternetUtilitiesXSwan` explicitly uses these operations:
+
+| Purpose | Method | Path | Form fields |
+|---|---|---|---|
+| Configure Ping | PUT | `/api/v1/internet_utilities/ping_config` | `host`, `numberOfRepetitions`, `interface` |
+| Start Ping | PUT | `/api/v1/internet_utilities/ping` | `requested=true` |
+| Read Ping result | GET | `/api/v1/internet_utilities/ping` | — |
+| Configure Traceroute | PUT | `/api/v1/internet_utilities/traceroute_config` | `host`, `maxHopCount`, `interface` |
+| Start Traceroute | PUT | `/api/v1/internet_utilities/traceroute` | `requested=true` |
+| Read Traceroute result | GET | `/api/v1/internet_utilities/traceroute` | — |
+
+The GUI polls the result endpoint until `diagnosticsState` is `completed`, `error`, or `canceled`. The captured `xmo.js` sends these object payloads as `application/x-www-form-urlencoded`, not JSON. These methods are defined by the GUI source but still require live validation on this router.
 
 ## Other observed read endpoints
 
