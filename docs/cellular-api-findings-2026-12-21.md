@@ -141,3 +141,29 @@ The Android app already exposes these three network-mode choices and implements 
 The adjacent legacy TR-181 `BandRequested` and `PreferredAccessTechnology` values remain unsupported by the captured REST-mode `xmo.js`: its `getValuesTree` is a stub, and this file does not implement `setValuesFlat`, `setValuesTree`, or `$.xmo.client.newRequest()`. No cellular band-lock REST route or modem AT/QMI/MBIM bridge was found in the checked-in source.
 
 No live PUT request was sent during this source inspection.
+
+
+## Additional live LTE sample supplied by the user (2026-12-21, later reading)
+
+The user supplied another router-derived sample with network type 4G and provider string Vodafone:
+
+- LTE interface status: Up; raw interface enable field: false.
+- RSSI: -54 dBm; RSRP: -81 dBm; RSRQ: -8 dB; SINR: 22 dB.
+- PCI: 161; cell identifier: EA6C52B.
+- Raw BandInfo: 40540 (un-decoded).
+- Raw uplink/downlink bandwidth fields: 5 / 5 (units and encoding not verified).
+- Session duration: 103401 (unit not explicitly confirmed; if seconds, approximately 28 h 43 min).
+- Session received: 23644678488 bytes; sent: 3444767921 bytes, if the counters are byte counts as expected by the UI field names.
+- NR/5G: no active NR connection established by this sample.
+- CA: no CaActive or SCC fields returned; state remains unknown.
+
+Interpretation:
+1. The LTE radio measurements are consistent with a usable, strong-quality 4G connection; SINR 22 dB and RSRQ -8 dB are particularly positive. These are radio-quality observations, not a throughput guarantee.
+2. The interface status Up and changing live signal readings indicate an active LTE interface despite the raw `enable=false` field. Do not present that boolean alone as a disconnected state.
+3. The provider string returned in this sample is Vodafone. Display it as the router-reported provider without inferring the SIM's legal operator, roaming status, or physical network ownership.
+4. BandInfo 40540 must remain explicitly raw. Earlier samples returned 1750, so no stable encoding or direct mapping to LTE band numbers has been established. Do not map 40540 to B1/B3/B7/B20 without an authoritative encoding definition or corroborating modem response.
+5. The 5 / 5 bandwidth values remain raw; do not label them MHz until units are confirmed.
+6. No evidence in this response confirms carrier aggregation. Do not infer CA from a single BandInfo value or from the raw bandwidth fields.
+
+### App display recommendation
+Show the reported provider, LTE signal metrics, PCI and cell ID as observed values. Label BandInfo and bandwidth as “raw router values” until decoded. Keep NR and CA in an “unavailable / not confirmed by router response” state, not “disabled”. Keep the interface status (Up) separate from the enable boolean. Do not add a band-lock control based on this sample: it contains no confirmed write endpoint or accepted band-lock payload.
