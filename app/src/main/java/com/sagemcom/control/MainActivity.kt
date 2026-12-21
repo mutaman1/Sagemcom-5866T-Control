@@ -1231,7 +1231,8 @@ class MainActivity : Activity() {
             setPadding(0, dp(8), 0, dp(6))
         }
         val aclList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val readAclButton = action("قراءة قواعد الحظر") {
+        lateinit var readAclButton: Button
+        readAclButton = action("قراءة قواعد الحظر") {
             if (!routerSessionReady) { aclStatus.text = "سجّل الدخول أولاً."; return@action }
             aclStatus.text = "جارٍ قراءة قواعد ACL..."
             scope.launch {
