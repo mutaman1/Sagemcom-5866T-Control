@@ -124,7 +124,7 @@ The GUI controller explicitly maps ACL modes as follows:
 
 For a new rule, the GUI posts `enable`, `device`, and `macaddress`. It uses the returned rule `id` for editing or deletion. This is a confirmed GUI-defined blocking mechanism, but the app should first GET the current ACL state and display the existing mode/rules. Enabling a blacklist or whitelist can affect connectivity, so require explicit confirmation and never enable WHITELIST by default.
 
-These source-derived methods still need a controlled verification against the live router before they are enabled in the Android app. A method in the GUI bundle is evidence of intended firmware support, not proof that every request will succeed for every account/firmware state.
+These methods are explicitly invoked by the supplied GUI service/controller, including the exact payload fields and mode mapping. A GET request to `/api/v1/wireless/acl/rules` returning 404 does not disprove POST/PUT/DELETE support for that resource because the GUI does not use GET on the rules collection. The Android app now uses the GUI-defined POST `/rules`, PUT `/acl` (`enable=-1` for BLACKLIST), and DELETE `/rules/{id}` operations, then verifies the resulting nested `acl.rules` and `acl.enable` by GET `/api/v1/wireless/acl`. This is a guarded implementation, not yet live-confirmed on the user router. Each mutation requires explicit in-app confirmation; when deleting the last rule from an active blacklist, the app disables the now-empty ACL and verifies that it is disabled to avoid locking out all Wi-Fi clients.
 
 
 ## Live router observations supplied after the source review
