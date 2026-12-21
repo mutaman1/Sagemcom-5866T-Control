@@ -89,3 +89,32 @@ Use the authenticated router web UI's own Device Information page or browser dev
 The captured `router-source/xmo.js` defines `$.xmo.getValuesTree=function(a,b,c){return ""}` in this source snapshot. Therefore the TR-181 path map above must be treated as a legacy/optional UI data model, not as proof that this captured REST-mode frontend can retrieve those values. The actual implementation may be supplied by another script/runtime in a different build, but it was not identified in the captured files. Do not build an Android feature that assumes these TR-181 values are available until a real authenticated response is observed.
 
 The directly implemented and confirmed REST methods in `Cellular5G` remain the reliable integration starting point: network type, interface details, RSSI, session and provider. Carrier aggregation status can be added only if the actual interface response contains CA fields or a separately observed authenticated request returns them.
+
+## Additional live sample from the user's router (2026-12-21)
+
+Two authenticated read-only samples were supplied from the same router session. Both returned HTTP 200 for authentication, device features, network type, LTE interface, NR interface, network mode, and network search mode.
+
+| Field | Sample A | Sample B |
+|---|---:|---:|
+| network_type | 4G | 4G |
+| LTE RSSI | -49 dBm | -43 dBm |
+| LTE RSRP | -78 dBm | -73 dBm |
+| LTE RSRQ | -11 dB | -10 dB |
+| LTE SINR | 12 dB | 15 dB |
+| LTE PCI | 161 | 161 |
+| LTE raw bandinfo | 1750 | 1750 |
+| LTE ui/di bandwidth fields | 5 / 5 | 5 / 5 |
+| NR RSSI | -117 dBm | -117 dBm |
+| NR RSRP | -140 dBm | -140 dBm |
+| NR RSRQ | -20 dB | -20 dB |
+| NR SINR | -20 dB | -20 dB |
+| NR PCI | 0 | 0 |
+| NR bandinfo | empty | empty |
+| network_mode | Auto | Auto |
+| network_search_mode | Auto | Auto |
+
+The router reports the 5G feature flag as enabled, but the live network type remains 4G and the NR interface contains sentinel-like values with no band or PCI. This sample therefore does not establish an active NR connection. The LTE signal readings changed between samples, confirming that the interface response is not merely a fixed placeholder. The values 1750 and 5 are retained as raw firmware fields; no LTE band number or bandwidth unit is inferred from them.
+
+The supplied output did not include the responses for `/api/v1/cellular/session` or `/api/v1/cellular/provider`, so session duration/counters and provider name remain unconfirmed by this sample. The Android client already requests those two routes in its 4G/5G refresh flow and its summary parser filters sensitive identifiers such as IMEI and IMSI.
+
+No configuration-changing request was sent. No CA/SCC fields were present in the supplied LTE response, so carrier aggregation remains unconfirmed.
