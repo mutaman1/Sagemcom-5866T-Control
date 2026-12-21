@@ -1943,6 +1943,8 @@ class MainActivity : Activity() {
             }
             return null
         }
+        val lte = firstInterface(json("/api/v1/cellular/interface"))
+        val lteInfo = lte?.optJSONObject("connect_info")
         fun caSecondary(index: Int, field: String): String? {
             val caInfo = findCaInfo(lte) ?: return null
             fun scan(value: Any?, depth: Int = 0): String? {
@@ -2009,8 +2011,6 @@ class MainActivity : Activity() {
             if (shownSessionFields == 0) out.append("لم تُرجع الواجهة حقول جلسة قابلة للعرض.\n")
         }
 
-        val lte = firstInterface(json("/api/v1/cellular/interface"))
-        val lteInfo = lte?.optJSONObject("connect_info")
         out.append("\nبيانات LTE / 4G\n")
         add(out, "حالة الواجهة", clean(lte, "status"))
         add(out, "تفعيل الواجهة كما أرسله الراوتر", clean(lte, "enable"))
