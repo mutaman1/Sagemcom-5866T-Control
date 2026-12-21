@@ -813,6 +813,96 @@ class MainActivity : Activity() {
         })
         content.addView(bands)
 
+        // Local band preference UI only; this firmware has no verified band-lock write route.
+        val bandLock = card()
+        bandLock.addView(sectionTitle("اختيار نطاقات LTE / 5G (تجريبي)"))
+        bandLock.addView(TextView(this).apply {
+            text = "حدد النطاقات التي تفضلها كقائمة داخل التطبيق. هذا الاختيار لا يغيّر الراوتر ولا يرسل أوامر. واجهة الكتابة الخاصة بقفل النطاقات غير مثبتة على Firmware SGJy100058."
+            textSize = 12f
+            setTextColor(ink)
+            setPadding(0, dp(7), 0, dp(8))
+        })
+        val bandOptions = listOf(
+            "LTE B1", "LTE B3", "LTE B5", "LTE B7", "LTE B8",
+            "LTE B20", "LTE B28", "LTE B32", "LTE B38", "LTE B40",
+            "LTE B41", "LTE B42", "LTE B43",
+            "5G n1", "5G n3", "5G n5", "5G n7", "5G n8",
+            "5G n20", "5G n28", "5G n38", "5G n40", "5G n41",
+            "5G n77", "5G n78"
+        )
+        val selectedBandNames = mutableSetOf<String>()
+        val bandSelectionSummary = TextView(this).apply {
+            text = "النطاقات المحددة: لا يوجد"
+            textSize = 12f
+            setTextColor(blue)
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        bandOptions.forEach { bandName ->
+            bandLock.addView(CheckBox(this).apply {
+                text = bandName
+                textSize = 13f
+                setTextColor(ink)
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) selectedBandNames.add(bandName) else selectedBandNames.remove(bandName)
+                    bandSelectionSummary.text = "النطاقات المحددة: " +
+                        (selectedBandNames.sorted().joinToString("، ").ifBlank { "لا يوجد" })
+                }
+            })
+        }
+        bandLock.addView(bandSelectionSummary)
+        val bandSupportStatus = TextView(this).apply {
+            text = "حالة الدعم: لم يتم الفحص. زر التطبيق معطّل."
+            textSize = 12f
+            setTextColor(Color.rgb(170, 90, 30))
+            setPadding(0, dp(6), 0, dp(8))
+        }
+        bandLock.addView(action("فحص حقول دعم قفل النطاق (قراءة فقط)") {
+            if (!routerSessionReady) {
+                bandSupportStatus.text = "سجّل الدخول أولاً من قسم الاتصال."
+                return@action
+            }
+            bandSupportStatus.text = "جارٍ قراءة واجهة LTE المعروفة فقط..."
+            scope.launch {
+                val probe = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val (code, body) = get("/api/v1/cellular/interface")
+                        if (code !in 200..299) error("واجهة LTE أعادت HTTP $code")
+                        val keys = listOf(
+                            "band_lock", "bandlock", "supported_bands",
+                            "allowed_bands", "band_selection", "band_requested"
+                        )
+                        keys.filter { key -> body.contains("\"" + key + "\"") }
+                    }
+                }
+                if (currentPage == "4G / 5G") {
+                    probe.onSuccess { found ->
+                        bandSupportStatus.text = if (found.isEmpty()) {
+                            "نتيجة الفحص: واجهة LTE لم تُرجع حقول قفل نطاق معروفة. القفل غير مثبت، وزر التطبيق يبقى معطلاً."
+                        } else {
+                            "ظهرت حقول قراءة محتملة: " + found.joinToString("، ") +
+                                ". وجودها لا يثبت وجود واجهة كتابة؛ لذلك يبقى التطبيق معطلاً حتى توثيق المسار والتحقق منه."
+                        }
+                    }.onFailure {
+                        bandSupportStatus.text = "تعذر فحص الدعم: " + (it.message ?: "خطأ غير معروف") + ". لم يُرسل أي أمر تغيير."
+                    }
+                }
+            }
+        })
+        bandLock.addView(bandSupportStatus)
+        bandLock.addView(Button(this).apply {
+            text = "تطبيق قفل النطاقات على الراوتر"
+            isAllCaps = false
+            isEnabled = false
+            alpha = 0.45f
+        })
+        bandLock.addView(TextView(this).apply {
+            text = "زر التطبيق معطّل عمداً حتى يتم إثبات endpoint كتابة خاص بهذا المودم، مع قراءة القيمة بعد الحفظ وطريقة رجوع آمنة. اختيار النطاقات أعلاه محلي ولا يُحفظ على الراوتر."
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(0, dp(5), 0, 0)
+        })
+        content.addView(bandLock)
+
         val ca = card()
         ca.addView(sectionTitle("مركز تجميع الترددات LTE-A (CA)"))
         ca.addView(TextView(this).apply {
