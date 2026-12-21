@@ -16,6 +16,8 @@ The router frontend's `router-source/config.js` defines these REST paths:
 | Cellular session counters/duration | GET | `/api/v1/cellular/session` |
 | Service provider | GET | `/api/v1/cellular/provider` |
 | APN profiles | GET | `/api/v1/cellular/access_point` |
+| Add APN profile | POST | `/api/v1/cellular/access_point` | `enable`, `apn`, `username`, `password`, `proxy`, `proxyPort` |
+| Update APN profile | PUT | `/api/v1/cellular/access_point/{id}` | APN profile object returned by GET |
 
 ## Confirmed frontend behavior in scripts.js
 
@@ -26,6 +28,8 @@ The `Cellular5G` service:
 - For 4G or NSA, requests the 4G interface. For 5G or NSA, requests the 5G interface as well.
 - For session information, passes the `data.cellular` object to the caller. The home controller expects `session[0].duration`, `data[0].sent`, and `data[0].received`.
 - For provider, reads `data.cellular.provider`, falling back to `-`.
+
+The GUI's `Cellular5G.addAccessPoint()` explicitly sends a POST to the access-point collection with the six fields listed above. Its update method sends a PUT to the same collection path suffixed with the profile `id`. The Android app currently adds a profile and then rereads the collection, reporting success only if the requested APN appears in `cellular.access_points`; it does not silently activate or edit a profile.
 
 These are frontend expectations, not a guarantee that every field is populated on this particular firmware.
 
