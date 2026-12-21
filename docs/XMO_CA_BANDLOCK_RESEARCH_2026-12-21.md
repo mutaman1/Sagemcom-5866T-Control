@@ -74,3 +74,30 @@ References:
 ## Important interpretation
 
 The router previously returned LTE as the active network type while the 5G interface had sentinel-like weak values and no active band information. The 5g feature flag means the firmware supports a 5G feature set; it does not mean the modem is currently registered on NR. Likewise, an LTE band string such as 1750 must not be converted to a band number without the firmware's encoding rules.
+## LTE-only band choices recovered from the legacy GUI
+
+The old network-settings controller maps the selection to two XMO parameters:
+
+- `Device/Cellular/Interfaces/Interface[@uid='1']/PreferredAccessTechnology`
+- `Device/Cellular/Interfaces/Interface[@uid='1']/BandRequested`
+
+The exact legacy GUI values are:
+
+| GUI choice | PreferredAccessTechnology | BandRequested |
+|---|---|---|
+| Auto | `Auto` | `Auto` |
+| LTE 800 MHz only | `LTE` | `800MHZ` |
+| LTE 1800 MHz only | `LTE` | `1800MHZ` |
+| LTE 2600 MHz only | `LTE` | `2600MHZ` |
+| LTE 700 MHz only | `LTE` | `700MHZ` |
+| LTE 2100 MHz only | `LTE` | `2100MHZ` |
+
+The legacy controller writes these as XMO `setValue` operations (through `$.xmo.setValuesFlat`), not REST form fields. The old UI's `networkSettings` feature is explicitly disabled in the supplied F@st 5866T profile (`networkSettings.enable=false`); related legacy mobile pages are also disabled. The checked-in `router-source/xmo.js` sets REST mode and its `getValuesTree` is a stub returning an empty string; it does not implement the legacy XMO write engine.
+
+### Implementation decision for the Android app
+
+Do not implement a fake LTE-band-lock button using `/api/v1/cellular/interface/network_mode`: that route selects general network mode and is not the band-lock parameter. Do not send `BandRequested` as a guessed REST endpoint or as an unverified write.
+
+Before implementing the control, verify whether this exact firmware exposes the legacy JSON request endpoint `/cgi/json-req` using a single unauthenticated, read-only method check (for example, GET/HEAD, with no login and no write action). A 404 suggests the route is absent; a method-not-allowed response may indicate the route exists but does not establish that legacy login or writes are supported. Do not attempt legacy login until this check and a safe recovery plan are established. The router has previously rate-limited login attempts (HTTP 429).
+
+If the legacy endpoint is unavailable, the current captured firmware assets do not provide a verified way to lock LTE bands from the Android app. Keep the app on the working REST API rather than risking loss of connectivity.
