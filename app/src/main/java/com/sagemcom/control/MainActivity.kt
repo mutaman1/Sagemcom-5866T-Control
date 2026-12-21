@@ -1198,7 +1198,7 @@ class MainActivity : Activity() {
         val remains = (0 until after.rules.length()).mapNotNull { after.rules.optJSONObject(it) }.any { it.optString("id") == ruleId || it.optString("macaddress").equals(mac, ignoreCase = true) }
         if (remains) error("أعاد الراوتر نجاح الحذف لكن القاعدة ما زالت ظاهرة عند إعادة القراءة.")
         // Avoid leaving an empty BLACKLIST active, which could disconnect every Wi-Fi client.
-        if (before.mode == -1 && after.rules.length() == 0) {
+        if ((before.mode == -1 || before.mode == 1) && after.rules.length() == 0) {
             val (modeCode, modeBody) = putForm("/api/v1/wireless/acl", mapOf("enable" to "0"))
             if (modeCode !in 200..299) error("حُذفت آخر قاعدة، لكن تعذر تعطيل ACL الفارغة: HTTP $modeCode: ${modeBody.take(250)}")
             after = readAclSnapshot()
@@ -1270,7 +1270,7 @@ class MainActivity : Activity() {
                             if (id.isBlank()) { aclStatus.text = "لم يرسل الراوتر معرّف القاعدة."; return@action }
                             android.app.AlertDialog.Builder(this@MainActivity)
                                 .setTitle("حذف قاعدة MAC")
-                                .setMessage("هل تريد حذف قاعدة $mac؟ إذا كانت آخر قاعدة في وضع BLACKLIST فسيُعطّل التطبيق فلترة MAC تلقائياً حتى لا تُمنع جميع أجهزة Wi-Fi.")
+                                .setMessage("هل تريد حذف قاعدة $mac؟ إذا كانت آخر قاعدة في وضع BLACKLIST أو WHITELIST فسيُعطّل التطبيق فلترة MAC تلقائياً حتى لا تُمنع جميع أجهزة Wi-Fi.")
                                 .setNegativeButton("إلغاء", null)
                                 .setPositiveButton("حذف") { _, _ ->
                                     scope.launch {
