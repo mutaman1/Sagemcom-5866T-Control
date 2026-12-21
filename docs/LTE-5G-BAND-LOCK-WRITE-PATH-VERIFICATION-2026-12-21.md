@@ -91,3 +91,15 @@ The project already has the user's device identifiers: Sagemcom F@st 5866T, hard
 A public search for the exact P/N and firmware did not find a manufacturer document mapping this P/N/firmware combination to a cellular modem module or documenting band-lock control. A Whirlpool post specifically claims MediaTek T750 for the 5866T, but it is an owner/community statement, not a Sagemcom parts list or verified teardown for this unit. The Wi-Fi Alliance record confirms the product model and Linux operating system but does not identify the cellular modem; its listed 2.4/5 GHz bands are Wi-Fi certification data, not LTE/NR bands.
 
 Therefore the existing P/N and firmware identifiers narrow the target device but do not establish the modem chipset or a supported band-lock interface. No additional user-provided label photo is required at this stage. Continue to keep all band writes disabled pending vendor-grade evidence.
+
+
+### Additional chipset-source cross-check (2026-12-21)
+
+Newly reviewed public material still does not identify the modem in this exact stock unit:
+- A Whirlpool owner post explicitly claims that the 5866T uses MediaTek T750. This is a community statement, not a Sagemcom bill of materials or a verified teardown tied to P/N 253918508.
+- A LEDE device-support request labels the 5866T as Qualcomm Snapdragon X55, but the request author provides no primary hardware evidence; it is an unverified claim and the request itself is unanswered/closed.
+- Another community thread repeats a claim that some TPG/Vodafone 5866T units contain a Quectel RG501Q-family module. This may describe a different hardware revision or variant and is not proof for this unit.
+- MediaTek's official T750 product page confirms that T750 is a 5G CPE platform with LTE/5G carrier aggregation capabilities. It does not say that Sagemcom fitted it to this particular 5866T.
+- Quectel's official module brochure confirms AT-command support for the RG501Q-EU module. That only matters if the exact installed module is confirmed and its AT transport is exposed by the router firmware; neither is established here.
+
+Result: the public evidence is internally inconsistent and none of it supplies a supported stock-firmware band-lock API. The diagnostic's raw LTE bandinfo=1750 remains uninterpreted; 5G bandinfo remains empty. Do not select chipset-specific commands, write endpoints, or enable Apply based on these reports. Next meaningful evidence must come from Sagemcom/ISP documentation or a vendor-confirmed parts record for P/N 253918508 and firmware SGJy100058.
