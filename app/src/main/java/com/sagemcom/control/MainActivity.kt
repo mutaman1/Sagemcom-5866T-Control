@@ -406,6 +406,29 @@ class MainActivity : Activity() {
                     for (i in 0 until list.length()) {
                         list.optJSONObject(i)?.let { devices.add(it) }
                     }
+                    // Enrich hosts using the router's live per-radio association lists.
+                    val bandByMac = mutableMapOf<String, String>()
+                    listOf(
+                        "/api/v1/wireless/assoclist24" to "2.4 GHz",
+                        "/api/v1/wireless/assoclist5" to "5 GHz"
+                    ).forEach { (path, label) ->
+                        runCatching {
+                            val (assocCode, assocBody) = get(path)
+                            if (assocCode !in 200..299) return@runCatching
+                            val assocRoot = JSONTokener(assocBody).nextValue()
+                            val assocFirst = if (assocRoot is JSONArray) assocRoot.optJSONObject(0) else assocRoot as? JSONObject
+                            val assocList = assocFirst?.optJSONObject("hosts")?.optJSONArray("list") ?: return@runCatching
+                            for (index in 0 until assocList.length()) {
+                                val entry = assocList.optJSONObject(index) ?: continue
+                                val mac = entry.optString("macaddress").trim().uppercase()
+                                if (mac.isNotBlank()) bandByMac[mac] = label
+                            }
+                        }
+                    }
+                    devices.forEach { device ->
+                        val mac = device.optString("macaddress").trim().uppercase()
+                        device.put("_verifiedWifiBand", bandByMac[mac] ?: "")
+                    }
                     devices
                 }
             }
@@ -432,9 +455,7 @@ class MainActivity : Activity() {
                     val ip = device.optString("ipaddress").ifBlank { "غير متاح" }
                     val mac = device.optString("macaddress").ifBlank { "غير متاح" }
                     val link = device.optString("link").ifBlank { "غير معروف" }
-                    val band = device.opt("wireless")?.let {
-                        if (it is JSONObject) it.optString("band", "") else ""
-                    }.orEmpty()
+                    val band = device.optString("_verifiedWifiBand", "")
                     val isActive = isDeviceActive(device)
                     val item = card()
                     item.addView(TextView(this@MainActivity).apply {
@@ -445,7 +466,7 @@ class MainActivity : Activity() {
                     })
                     item.addView(TextView(this@MainActivity).apply {
                         text = (if (isActive) "● متصل الآن" else "○ غير نشط") +
-                            "    •    $link" + if (band.isNotBlank()) "    •    نطاق $band" else ""
+                            "    •    $link" + if (band.isNotBlank()) "    •    Wi-Fi $band" else ""
                         textSize = 12f
                         setTextColor(if (isActive) Color.rgb(24, 130, 80) else muted)
                         setPadding(0, dp(5), 0, dp(7))
@@ -456,7 +477,9 @@ class MainActivity : Activity() {
                         setTextColor(ink)
                     })
                     if (Regex("^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$").matches(mac)) {
-                        item.addView(action("حظر هذا الجهاز") {
+                        item.addView(action("حظر هذا الجهاز — غير متاح حالياً") {
+                            Toast.makeText(this@MainActivity, "الحظر غير مفعّل حتى نتحقق من أمر الكتابة في Firmware الراوتر.", Toast.LENGTH_LONG).show()
+                            return@action
                             if (!routerSessionReady) {
                                 Toast.makeText(this@MainActivity, "سجّل الدخول أولاً.", Toast.LENGTH_SHORT).show()
                                 return@action
@@ -483,7 +506,7 @@ class MainActivity : Activity() {
                     target.addView(item)
                 }
                 target.addView(TextView(this@MainActivity).apply {
-                    text = "استخدم زر حظر هذا الجهاز لإضافته إلى القائمة السوداء بعد التأكيد. لا تحظر الهاتف الذي تدير منه الراوتر."
+                    text = "تم التحقق من قراءة الأجهزة ونطاق Wi-Fi. الحظر غير مفعّل حتى نثبت أمر الكتابة الفعلي في الراوتر."
                     textSize = 11f
                     setTextColor(muted)
                     setPadding(dp(4), dp(4), dp(4), dp(12))
@@ -1028,7 +1051,9 @@ class MainActivity : Activity() {
                     .onFailure { e -> dnsResult.text = "فشلت القراءة: " + (e.message ?: "خطأ") }
             }
         })
-        dns.addView(action("حفظ DNS") {
+        dns.addView(action("حفظ DNS (بانتظار التحقق)") {
+            dnsResult.text = "الحفظ معطّل مؤقتاً: ثبتنا قراءة DNS فقط، ولم نثبت صيغة PUT المقبولة من هذا البرنامج الثابت. لم يُرسل أي تغيير."
+            return@action
             if (!routerSessionReady) { dnsResult.text = "سجّل الدخول أولاً."; return@action }
             val p4 = primaryDns.text.toString().trim()
             val s4 = secondaryDns.text.toString().trim()
@@ -1102,59 +1127,17 @@ class MainActivity : Activity() {
     }
 
     private fun blockMacOnRouter(macInput: String, deviceName: String): String {
-        val mac = macInput.trim().uppercase()
-        require(Regex("^[0-9A-F]{2}(:[0-9A-F]{2}){5}$").matches(mac)) {
-            "عنوان MAC غير صحيح."
-        }
-        fun normalized(value: String): String = value.replace(Regex("[:\\-\\s]"), "").uppercase()
-        val (readCode, readBody) = get("/api/v1/wireless/acl")
-        if (readCode !in 200..299) error("تعذرت قراءة وضع ACL الحالي: HTTP $readCode")
-        val readRoot = JSONTokener(readBody).nextValue()
-        val readFirst = if (readRoot is JSONArray) readRoot.optJSONObject(0) else readRoot as? JSONObject
-        val currentAcl = readFirst?.optJSONObject("acl") ?: error("استجابة ACL غير متوقعة")
-        val currentMode = currentAcl.optString("enable", "0").toIntOrNull() ?: 0
-        if (currentMode == 1) {
-            error("وضع WHITELIST مفعّل؛ أوقفنا العملية لتجنب تغيير سياسة السماح الحالية.")
-        }
-        val currentRules = currentAcl.optJSONArray("rules") ?: JSONArray()
-        for (i in 0 until currentRules.length()) {
-            val existing = currentRules.optJSONObject(i)?.optString("macaddress").orEmpty()
-            if (normalized(existing) == normalized(mac)) error("عنوان MAC موجود مسبقاً في قواعد ACL.")
-        }
-        val (addCode, addBody) = postForm(
-            "/api/v1/wireless/acl/rules",
-            mapOf("enable" to "true", "device" to deviceName.ifBlank { mac }, "macaddress" to mac)
-        )
-        if (addCode !in 200..299) error("فشل إضافة القاعدة: HTTP $addCode: ${addBody.take(300)}")
-        if (currentMode != -1) {
-            val (modeCode, modeBody) = putForm("/api/v1/wireless/acl", mapOf("enable" to "-1"))
-            if (modeCode !in 200..299) {
-                error("أضيفت القاعدة لكن تعذر تفعيل BLACKLIST: HTTP $modeCode: ${modeBody.take(300)}")
-            }
-        }
-        val (verifyCode, verifyBody) = get("/api/v1/wireless/acl")
-        if (verifyCode !in 200..299) error("تعذّر التحقق بعد الإرسال: HTTP $verifyCode")
-        val verifyRoot = JSONTokener(verifyBody).nextValue()
-        val verifyFirst = if (verifyRoot is JSONArray) verifyRoot.optJSONObject(0) else verifyRoot as? JSONObject
-        val verifiedAcl = verifyFirst?.optJSONObject("acl") ?: error("تعذّر تحليل نتيجة التحقق")
-        val verifiedMode = verifiedAcl.optString("enable", "0").toIntOrNull() ?: 0
-        val verifiedRules = verifiedAcl.optJSONArray("rules") ?: JSONArray()
-        val ruleExists = (0 until verifiedRules.length()).any { index ->
-            normalized(verifiedRules.optJSONObject(index)?.optString("macaddress").orEmpty()) == normalized(mac)
-        }
-        if (verifiedMode != -1 || !ruleExists) {
-            error("الراوتر لم يؤكد الحظر؛ الوضع=$verifiedMode، وجود القاعدة=$ruleExists")
-        }
-        return "تم التحقق من حظر $mac عبر BLACKLIST."
+        // ACL GET is verified, but POST/PUT/DELETE were not validated on this firmware.
+        error("حظر الأجهزة غير مفعّل: الراوتر أعاد 404 لمسار ACL rules ولم نثبت أمر الكتابة. لم يتم تغيير أي إعداد.")
     }
 
     private fun securityPage() {
         content.addView(sectionTitle("الأمان وإدارة الوصول"))
-        // MAC ACL endpoints and payloads are defined by this firmware's own GUI service.
+        // Read-only ACL inspection. Mutating ACL methods are not verified on this firmware.
         val acl = card()
         acl.addView(sectionTitle("حظر الأجهزة عبر عنوان MAC"))
         acl.addView(TextView(this).apply {
-            text = "يعرض قواعد ACL من الراوتر. زر الحظر يضيف عنوان MAC إلى القائمة السوداء ثم يفعّل وضع BLACKLIST. لن يفعّل وضع السماح فقط (WHITELIST) حتى لا تفقد الوصول إلى الشبكة."
+            text = "قراءة فقط: الراوتر يؤكد GET /api/v1/wireless/acl، لكنه أعاد 404 لمسار /acl/rules. لذلك الحظر والحذف معطّلان حتى نثبت واجهة الكتابة الصحيحة."
             textSize = 12f
             setTextColor(muted)
             setPadding(0, dp(6), 0, dp(8))
@@ -1206,7 +1189,9 @@ class MainActivity : Activity() {
                             textSize = 13f
                             setTextColor(ink)
                         })
-                        row.addView(action("حذف هذه القاعدة") {
+                        row.addView(action("حذف هذه القاعدة — غير متاح") {
+                            aclStatus.text = "الحذف معطّل: مسار ACL rules أعاد 404. لم يُرسل أي أمر."
+                            return@action
                             if (id.isBlank()) { aclStatus.text = "لم يرسل الراوتر معرّف القاعدة."; return@action }
                             android.app.AlertDialog.Builder(this@MainActivity)
                                 .setTitle("حذف قاعدة MAC")
@@ -1228,7 +1213,9 @@ class MainActivity : Activity() {
                 }.onFailure { aclStatus.text = "تعذرت قراءة ACL: ${it.message}" }
             }
         })
-        acl.addView(action("حظر عنوان MAC") {
+        acl.addView(action("حظر عنوان MAC — غير متاح حالياً") {
+            aclStatus.text = "الحظر معطّل: لم نثبت مسار الكتابة على هذا Firmware. لم يُرسل أي أمر."
+            return@action
             if (!routerSessionReady) { aclStatus.text = "سجّل الدخول أولاً."; return@action }
             val mac = aclMac.text.toString().trim().uppercase()
             val name = aclDevice.text.toString().trim().ifBlank { mac }
