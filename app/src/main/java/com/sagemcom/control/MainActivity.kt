@@ -1378,7 +1378,7 @@ class MainActivity : Activity() {
                         }
                     }
                     walk(parsed, 0)
-                    if (rows.isEmpty()) "وصلت استجابة الجهاز، لكن لم تتضمن حقول تعريف آمنة معروفة. لم يتم عرض البيانات الخام لحماية الرقم التسلسلي ومعرّفات الجهاز." else rows.distinct().joinToString("\\n")
+                    if (rows.isEmpty()) "وصلت استجابة الجهاز، لكن لم تتضمن حقول تعريف آمنة معروفة. لم يتم عرض البيانات الخام لحماية الرقم التسلسلي ومعرّفات الجهاز." else rows.distinct().joinToString("\n")
                 } }
                 if (currentPage == "النظام") liveInfo.text = report.getOrElse { "تعذرت قراءة معلومات الجهاز: ${it.message}" }
             }
