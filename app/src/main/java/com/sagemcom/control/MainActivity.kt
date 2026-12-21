@@ -929,6 +929,7 @@ class MainActivity : Activity() {
                     }
                 }
             }
+        }
         bandLock.addView(bandSupportStatus)
         bandLock.addView(Button(this).apply {
             text = "تطبيق قفل النطاقات على الراوتر"
