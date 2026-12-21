@@ -129,3 +129,19 @@ Upstream implementation references:
 ### Result for LTE-only lock
 
 No verified LTE band-lock write route was found in the current router GUI assets, the captured REST route catalogue, or the current upstream REST client implementation. The app must not expose a working-looking band-lock control yet. Continue searching only for a firmware-specific, authenticated REST operation documented by the matching F@st 5866T firmware or surfaced by its own GUI.
+
+
+## Important source-context correction: the legacy band selector belongs to the disabled backup-3G/LTE page
+
+A deeper inspection of the checked-in minified `router-source/scripts.js` shows that the `PreferredAccessTechnology` / `BandRequested` selector is not a standalone primary-cellular band-lock feature in this GUI bundle. Its read/write handling is inside the legacy `Backup3g` service and the `Backup3gLTE` configuration/controller flow:
+
+- `Backup3g.updateCache()` only reads those legacy settings when the `backup3gLTE` or `backup3gLTESplitted` page is enabled.
+- The selector values are mapped into `dataSave.networkSettings` and ultimately saved through `Backup3g.save()`, which writes via `$.xmo.setValuesFlat()`.
+- In this exact checked-in `router-source/config.js`, `showedpages.backup3gLTE.enable=false`, `backup3gLTE.enable=false`, `enableBackup3gLTE.enable=false`, and `modules.networkSettings.enable=false`.
+- The separate modern primary-cellular page is `mobileConfiguration`; its REST service exposes network search mode, network mode, roaming, SIM/PIN and related actions, but no band selector or band-lock route.
+
+This is stronger evidence than the earlier UI-value list: the Auto/700/800/1800/2100/2600 MHz choices are legacy Backup3gLTE UI logic from a shared Sagemcom bundle, not proof that the primary built-in LTE modem in this 5866T firmware exposes a writable band lock. Do not use those values as an app feature for this router.
+
+### Updated implementation decision
+
+Do not add an LTE band-lock control based on the legacy Backup3gLTE selector. The current evidence indicates that the page and its feature gates are disabled on this firmware, and the writer depends on the unavailable legacy XMO API. The only verified modern cellular controls remain the explicitly defined REST operations in `MobileConfigXSwanService` (network mode/search mode, roaming, and SIM/PIN operations). None is equivalent to LTE band locking.
