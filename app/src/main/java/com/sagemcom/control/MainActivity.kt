@@ -2061,8 +2061,8 @@ class MainActivity : Activity() {
             findScalar(interfacePayload, setOf(key))?.let { "$label: $it" }
         }.distinct()
         if (moduleLines.isNotEmpty()) {
-            out.append("\\nتعريف وحدة الاتصال الخلوي (إذا كان Firmware يكشفها)\\n")
-            moduleLines.forEach { out.append(it).append('\\n') }
+            out.append("\nتعريف وحدة الاتصال الخلوي (إذا كان Firmware يكشفها)\n")
+            moduleLines.forEach { out.append(it).append('\n') }
         }
 
         val sessionContainer = firstObject(json("/api/v1/cellular/session"))
