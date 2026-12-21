@@ -77,3 +77,11 @@ A closer read of the shared UI strings and upload function gives a more precise 
 
 ### Safe conclusion
 Do not create or rename a file to `.gsdf`, `.bin`, or `.img` to try to satisfy the picker. We need an original package from the exact 5866T operator/SKU, or authoritative package-format documentation plus a verified recovery route. The next safe evidence is the visible page text around the picker and, if available, the browser's read-only network log when the page is opened; do not select a file or submit the form.
+
+
+## Additional public search pass (2026-12-21)
+- Searches for exact build strings `SGJy100058`, `SGJy100172`, and `SGJy100230` found community reports of version sightings and carrier-assisted updates, but no verified downloadable firmware binary, official checksum, manifest, or package-format specification for this exact 5866T SKU.
+- A Whirlpool report says the author obtained an update through a TPG 5G trial/support channel and later no longer had the file. This is not a transferable source for an Asiacell/Vodafone-origin unit.
+- Another report mentions `SGJy100230` but does not provide an image; discussion explicitly notes lack of OpenWrt/ROOter support.
+- GitHub code search within this project's default branch found no firmware binary or package artifact indexed under these version strings or `GSDF`.
+- Conclusion remains unchanged: no safe package to analyze or install has been located. A version number sighting is not evidence that the image is downloadable or compatible.
