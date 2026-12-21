@@ -1896,15 +1896,79 @@ class MainActivity : Activity() {
             if (value != null) out.append(label).append(": ").append(value).append(unit).append('\n')
         }
 
-        val out = StringBuilder("معلومات الشبكة المقروءة من الراوتر\n")
-        val network = (json("/api/v1/cellular/network_type") as? JSONObject)?.optJSONObject("cellular")
-        add(out, "نوع الشبكة", clean(network, "network_type"))
-
         fun firstObject(value: Any?): JSONObject? = when (value) {
             is JSONArray -> value.optJSONObject(0)
             is JSONObject -> value
             else -> null
         }
+        fun normalizedKey(value: String): String =
+            value.lowercase().replace(Regex("[^a-z0-9]"), "")
+        fun findScalar(value: Any?, aliases: Set<String>, depth: Int = 0): String? {
+            if (depth > 6) return null
+            when (value) {
+                is JSONObject -> {
+                    val keys = value.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val child = value.opt(key)
+                        if (normalizedKey(key) in aliases && child != null &&
+                            child != JSONObject.NULL && child !is JSONObject && child !is JSONArray) {
+                            val candidate = child.toString().trim()
+                            if (candidate.isNotEmpty() && candidate.lowercase() !in setOf("null", "unknown", "n/a", "—")) return candidate
+                        }
+                        findScalar(child, aliases, depth + 1)?.let { return it }
+                    }
+                }
+                is JSONArray -> for (i in 0 until minOf(value.length(), 12)) {
+                    findScalar(value.opt(i), aliases, depth + 1)?.let { return it }
+                }
+            }
+            return null
+        }
+        fun findCaInfo(value: Any?, depth: Int = 0): Any? {
+            if (depth > 6) return null
+            when (value) {
+                is JSONObject -> {
+                    val keys = value.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val child = value.opt(key)
+                        if (normalizedKey(key) == "cainfo") return child
+                        findCaInfo(child, depth + 1)?.let { return it }
+                    }
+                }
+                is JSONArray -> for (i in 0 until minOf(value.length(), 12)) {
+                    findCaInfo(value.opt(i), depth + 1)?.let { return it }
+                }
+            }
+            return null
+        }
+        fun caSecondary(index: Int, field: String): String? {
+            val caInfo = findCaInfo(lte) ?: return null
+            fun scan(value: Any?, depth: Int = 0): String? {
+                if (depth > 5) return null
+                when (value) {
+                    is JSONObject -> {
+                        if (value.opt("uid")?.toString() == index.toString()) {
+                            return findScalar(value, setOf(normalizedKey(field)))
+                        }
+                        val keys = value.keys()
+                        while (keys.hasNext()) scan(value.opt(keys.next()), depth + 1)?.let { return it }
+                    }
+                    is JSONArray -> for (i in 0 until minOf(value.length(), 8)) {
+                        scan(value.opt(i), depth + 1)?.let { return it }
+                    }
+                }
+                return null
+            }
+            return scan(caInfo)
+        }
+
+        val out = StringBuilder("معلومات الشبكة المقروءة من الراوتر\\n")
+        val networkContainer = firstObject(json("/api/v1/cellular/network_type"))
+        val network = networkContainer?.optJSONObject("cellular") ?: networkContainer
+        add(out, "نوع الشبكة", clean(network, "network_type"))
+
         val providerContainer = firstObject(json("/api/v1/cellular/provider"))
         val providerRoot = providerContainer?.optJSONObject("cellular") ?: providerContainer
         add(out, "مشغّل الشبكة", clean(providerRoot, "provider"))
@@ -1986,14 +2050,19 @@ class MainActivity : Activity() {
         }
 
         out.append("\nدمج الترددات CA\n")
-        val ca = clean(lte, "CaActive") ?: clean(lte, "ca_active") ?: clean(lte, "lteCAMode")
-        val scc1 = clean(lte, "SCC1BandInfo")
-        val scc2 = clean(lte, "SCC2BandInfo")
+        val ca = findScalar(lte, setOf("caactive", "ltecamode"))
+            ?: clean(lte, "CaActive") ?: clean(lte, "ca_active") ?: clean(lte, "lteCAMode")
+        val scc1 = clean(lte, "SCC1BandInfo") ?: caSecondary(1, "BandInfo")
+        val scc2 = clean(lte, "SCC2BandInfo") ?: caSecondary(2, "BandInfo")
+        val scc1Width = caSecondary(1, "BandWidth")
+        val scc2Width = caSecondary(2, "BandWidth")
         add(out, "حالة CA", ca)
-        add(out, "SCC1", scc1)
-        add(out, "SCC2", scc2)
+        add(out, "الحامل الثانوي SCC1", scc1)
+        add(out, "عرض SCC1", scc1Width)
+        add(out, "الحامل الثانوي SCC2", scc2)
+        add(out, "عرض SCC2", scc2Width)
         if (ca == null && scc1 == null && scc2 == null) {
-            out.append("حقول CA وSCC غير متاحة في استجابة REST الحالية؛ تعريفاتها تتطلب قارئ XMO/TR-181 غير متوفر في الملفات المستخرجة.\n")
+            out.append("حقول CA وSCC غير موجودة في استجابة REST الحالية؛ لا يمكن استنتاج دمج الترددات من دعم 5G أو BandInfo الأساسي.\\n")
         }
         val rssiRoot = (json("/api/v1/cellular/interface/rssi") as? JSONObject)?.optJSONObject("cellular")
         if (clean(lte, "rssi") == null) add(out, "RSSI من endpoint المنفصل", clean(rssiRoot, "rssi"), " dBm")
