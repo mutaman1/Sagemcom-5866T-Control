@@ -1090,14 +1090,45 @@ class MainActivity : Activity() {
                     aclStatus.text = "جارٍ إضافة قاعدة الحظر..."
                     scope.launch {
                         val result = withContext(Dispatchers.IO) { runCatching {
-                            val rule = JSONObject().put("enable", true).put("device", name).put("macaddress", mac)
-                            val (addCode, addBody) = clientPostJson("/api/v1/wireless/acl/rules", rule)
+                            val (readCode, readBody) = get("/api/v1/wireless/acl")
+                            if (readCode !in 200..299) error("تعذرت قراءة وضع ACL الحالي: HTTP $readCode")
+                            val readRoot = JSONTokener(readBody).nextValue()
+                            val readFirst = if (readRoot is JSONArray) readRoot.optJSONObject(0) else readRoot as? JSONObject
+                            val currentAcl = readFirst?.optJSONObject("acl") ?: error("استجابة ACL غير متوقعة")
+                            val currentMode = currentAcl.optString("enable", "0").toIntOrNull() ?: 0
+                            if (currentMode == 1) {
+                                error("وضع WHITELIST مفعّل حالياً. أوقفنا العملية حتى لا نغيّر سياسة السماح الحالية أو نعرّض الشبكة لأجهزة غير مقصودة.")
+                            }
+                            val currentRules = currentAcl.optJSONArray("rules") ?: JSONArray()
+                            for (i in 0 until currentRules.length()) {
+                                val existing = currentRules.optJSONObject(i)?.optString("macaddress").orEmpty()
+                                if (existing.equals(mac, ignoreCase = true)) {
+                                    error("عنوان MAC موجود مسبقاً في قواعد ACL؛ لم نضف قاعدة مكررة.")
+                                }
+                            }
+                            val (addCode, addBody) = postForm(
+                                "/api/v1/wireless/acl/rules",
+                                mapOf("enable" to "true", "device" to name, "macaddress" to mac)
+                            )
                             if (addCode !in 200..299) error("فشل إضافة القاعدة: HTTP $addCode: ${addBody.take(300)}")
-                            val (modeCode, modeBody) = putJson("/api/v1/wireless/acl", JSONObject().put("enable", -1))
+                            val (modeCode, modeBody) = putForm("/api/v1/wireless/acl", mapOf("enable" to "-1"))
                             if (modeCode !in 200..299) {
                                 error("أضيفت القاعدة لكن تعذر تفعيل BLACKLIST: HTTP $modeCode: ${modeBody.take(300)}")
                             }
-                            "تم إرسال قاعدة الحظر وتفعيل BLACKLIST. أعد قراءة القواعد للتأكد."
+                            val (verifyCode, verifyBody) = get("/api/v1/wireless/acl")
+                            if (verifyCode !in 200..299) error("أُرسلت الأوامر لكن تعذّر التحقق: HTTP $verifyCode")
+                            val verifyRoot = JSONTokener(verifyBody).nextValue()
+                            val verifyFirst = if (verifyRoot is JSONArray) verifyRoot.optJSONObject(0) else verifyRoot as? JSONObject
+                            val verifiedAcl = verifyFirst?.optJSONObject("acl") ?: error("تعذّر تحليل نتيجة التحقق")
+                            val verifiedMode = verifiedAcl.optString("enable", "0").toIntOrNull() ?: 0
+                            val verifiedRules = verifiedAcl.optJSONArray("rules") ?: JSONArray()
+                            val ruleExists = (0 until verifiedRules.length()).any { index ->
+                                verifiedRules.optJSONObject(index)?.optString("macaddress").equals(mac, ignoreCase = true)
+                            }
+                            if (verifiedMode != -1 || !ruleExists) {
+                                error("الراوتر لم يؤكد تفعيل القائمة السوداء وإضافة عنوان MAC؛ الوضع=$verifiedMode، وجود القاعدة=$ruleExists")
+                            }
+                            "تم التحقق من الحظر: $mac موجود في القائمة السوداء والراوتر يعرض BLACKLIST."
                         }.getOrElse { "تعذر إكمال الحظر: ${it.message}" } }
                         if (currentPage == "الأمان") aclStatus.text = result
                     }
