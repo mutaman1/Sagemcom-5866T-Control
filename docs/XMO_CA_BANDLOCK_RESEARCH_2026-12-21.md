@@ -101,3 +101,16 @@ Do not implement a fake LTE-band-lock button using `/api/v1/cellular/interface/n
 Before implementing the control, verify whether this exact firmware exposes the legacy JSON request endpoint `/cgi/json-req` using a single unauthenticated, read-only method check (for example, GET/HEAD, with no login and no write action). A 404 suggests the route is absent; a method-not-allowed response may indicate the route exists but does not establish that legacy login or writes are supported. Do not attempt legacy login until this check and a safe recovery plan are established. The router has previously rate-limited login attempts (HTTP 429).
 
 If the legacy endpoint is unavailable, the current captured firmware assets do not provide a verified way to lock LTE bands from the Android app. Keep the app on the working REST API rather than risking loss of connectivity.
+
+
+## Result of the firmware endpoint check (2026-12-21)
+
+The router returned `HTTP/1.1 404 Not Found` for an unauthenticated GET to `/cgi/json-req`. This confirms that this URL is not exposed by the user's current firmware at that path. Do not attempt legacy XMO authentication or XPath writes against it.
+
+This matches the documented API split in the independent `python-sagemcom-api` project: legacy XPath get/set operations require `/cgi/json-req`, while newer firmware exposing only `/api/v1/*` uses REST mode and does not support the legacy XPath helpers. Its documentation explicitly notes that newer REST-only firmware is not yet supported for all legacy features. This is protocol-family evidence, not proof of a supported LTE band-lock REST extension on this router.
+
+Source: https://github.com/iMicknl/python-sagemcom-api (API Mode documentation); https://gladysassistant.com/docs/integrations/external/sagemcom-f-st/ (notes that recent REST-only firmware does not support the JSON-req integration).
+
+### Updated decision
+
+LTE band locking remains unavailable through any verified endpoint in the captured firmware. Continue using only confirmed REST routes. Do not present the legacy GUI values (Auto, 700, 800, 1800, 2100, 2600 MHz) as an active control until a vendor-supported REST operation or another verified writable interface is found.
