@@ -552,6 +552,7 @@ class MainActivity : Activity() {
         })
         val networkModeOptions = arrayOf("Auto", "Disable 5G/4G", "4G only")
         val searchModeOptions = arrayOf("Auto", "Manual")
+        var loadedNetworkMode: String? = null
         modeCard.addView(fieldLabel("وضع الشبكة"))
         val networkModeSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, networkModeOptions)
@@ -561,7 +562,14 @@ class MainActivity : Activity() {
         val searchModeSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, searchModeOptions)
         }
+        searchModeSpinner.isEnabled = false
         modeCard.addView(searchModeSpinner)
+        modeCard.addView(TextView(this).apply {
+            text = "اختيار البحث اليدوي معطّل في إعدادات Firmware لهذا الجهاز؛ التطبيق يقرأ القيمة فقط ولا يرسل تغييراً لها."
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(0, dp(4), 0, dp(4))
+        })
         val modeStatus = TextView(this).apply {
             text = "اضغط قراءة الإعدادات بعد تسجيل الدخول."
             textSize = 12f
@@ -598,9 +606,10 @@ class MainActivity : Activity() {
                     }
                     if (currentPage == "4G / 5G") {
                         result.onSuccess { (mode, search) ->
+                            loadedNetworkMode = mode
                             networkModeSpinner.setSelection(networkModeOptions.indexOf(mode).coerceAtLeast(0))
                             searchModeSpinner.setSelection(searchModeOptions.indexOf(search).coerceAtLeast(0))
-                            modeStatus.text = "القيم الحالية: network_mode=$mode | network_search_mode=$search"
+                            modeStatus.text = "القيم الحالية: network_mode=$mode | network_search_mode=$search (قراءة فقط)"
                         }.onFailure { modeStatus.text = "تعذر القراءة: ${it.message}" }
                     }
                 }
@@ -610,26 +619,49 @@ class MainActivity : Activity() {
             if (!routerSessionReady) {
                 modeStatus.text = "سجّل الدخول إلى الراوتر أولاً."
             } else {
+                val previousMode = loadedNetworkMode
                 val selectedMode = networkModeOptions[networkModeSpinner.selectedItemPosition]
-                val selectedSearch = searchModeOptions[searchModeSpinner.selectedItemPosition]
-                modeStatus.text = "جارٍ تطبيق الإعدادات..."
-                scope.launch {
-                    val result = withContext(Dispatchers.IO) {
-                        runCatching {
-                            val (modeCode, modeBody) = putJson(
-                                "/api/v1/cellular/interface/network_mode",
-                                JSONObject().put("mode", selectedMode)
-                            )
-                            if (modeCode !in 200..299) error("رفض وضع الشبكة: HTTP $modeCode - ${modeBody.take(300)}")
-                            val (searchCode, searchBody) = putJson(
-                                "/api/v1/cellular/interface/network_search_mode",
-                                JSONObject().put("network_search_mode", selectedSearch)
-                            )
-                            if (searchCode !in 200..299) error("رفض طريقة البحث: HTTP $searchCode - ${searchBody.take(300)}")
-                            "تم إرسال وضعي الشبكة والبحث. أعد القراءة للتأكد من القيم."
-                        }
-                    }
-                    if (currentPage == "4G / 5G") modeStatus.text = result.getOrElse { "فشل الحفظ: ${it.message}" }
+                if (previousMode == null) {
+                    modeStatus.text = "اقرأ إعدادات الشبكة أولاً قبل الحفظ."
+                } else if (previousMode == selectedMode) {
+                    modeStatus.text = "لم يتغير وضع الشبكة؛ لم يُرسل أي أمر."
+                } else {
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("تأكيد تغيير وضع الشبكة")
+                        .setMessage("سيتم تغيير network_mode من $previousMode إلى $selectedMode. قد ينقطع اتصال الهاتف مؤقتاً. لن يتم تغيير network_search_mode.")
+                        .setNegativeButton("إلغاء", null)
+                        .setPositiveButton("تطبيق") { _, _ ->
+                            modeStatus.text = "جارٍ تطبيق وضع الشبكة..."
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val (code, body) = putForm(
+                                            "/api/v1/cellular/interface/network_mode",
+                                            mapOf("mode" to selectedMode)
+                                        )
+                                        if (code !in 200..299) error("رفض الراوتر التغيير: HTTP $code - ${body.take(250)}")
+                                        val (verifyCode, verifyBody) = get("/api/v1/cellular/interface/network_mode")
+                                        if (verifyCode !in 200..299) error("أُرسل الأمر لكن تعذرت قراءة التحقق: HTTP $verifyCode")
+                                        val root = JSONTokener(verifyBody).nextValue()
+                                        val actual = when (root) {
+                                            is JSONObject -> root.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_mode")
+                                            is JSONArray -> root.optJSONObject(0)?.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_mode")
+                                            else -> null
+                                        }
+                                        if (actual != selectedMode) error("الراوتر لم يؤكد القيمة المطلوبة؛ القيمة المقروءة: ${actual ?: "غير معروفة"}")
+                                        selectedMode
+                                    }
+                                }
+                                if (currentPage == "4G / 5G") {
+                                    result.onSuccess {
+                                        loadedNetworkMode = it
+                                        modeStatus.text = "تم التحقق من وضع الشبكة: $it"
+                                    }.onFailure {
+                                        modeStatus.text = "لم يكتمل التحقق: ${it.message}"
+                                    }
+                                }
+                            }
+                        }.show()
                 }
             }
         })
@@ -1670,6 +1702,17 @@ class MainActivity : Activity() {
         }.build()
         val request = Request.Builder().url(base() + path)
             .header("Accept", "application/json").post(form).build()
+        client.newCall(request).execute().use { response ->
+            return response.code to response.body?.string().orEmpty()
+        }
+    }
+
+    private fun putForm(path: String, values: Map<String, String>): Pair<Int, String> {
+        val form = FormBody.Builder().apply {
+            values.forEach { (key, value) -> add(key, value) }
+        }.build()
+        val request = Request.Builder().url(base() + path)
+            .header("Accept", "application/json").put(form).build()
         client.newCall(request).execute().use { response ->
             return response.code to response.body?.string().orEmpty()
         }
