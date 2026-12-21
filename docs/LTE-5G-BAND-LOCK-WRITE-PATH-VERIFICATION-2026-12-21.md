@@ -73,3 +73,12 @@ Interpretation:
 - No write request was sent and the Apply control remains disabled.
 
 Next safe evidence needed: vendor/ISP documentation for this exact firmware or a clearly readable external hardware/regulatory label that identifies the modem module. Do not open the router or probe undocumented write endpoints for this step.
+
+
+### Public documentation check (2026-12-21)
+
+- Vodafone's public support page identifies the F@st 5866T and provides placement, restart, Wi-Fi and connection troubleshooting guidance. It does not document manual LTE/NR band selection or a band-lock API.
+- Public reseller specifications are inconsistent about the radio platform: one listing labels the chipset Qualcomm Snapdragon, while community posts claim Quectel RG501Q-EU or MediaTek T750. These are not manufacturer-confirmed module identifiers for this exact unit/firmware and cannot justify choosing a chipset-specific command set.
+- Generic Quectel `AT+QCFG="band"` instructions are documented for certain Quectel-based devices, but they require a known compatible module and an exposed modem command transport. Neither condition has been established for this stock firmware. Those commands must not be copied into the Android app.
+
+This check adds no supported write path. Keep band Apply disabled; do not rebuild solely for this documentation-only update.
