@@ -759,30 +759,53 @@ class MainActivity : Activity() {
         content.addView(modeCard)
 
         val bands = card()
-        bands.addView(sectionTitle("الترددات والنطاقات"))
+        bands.addView(sectionTitle("دليل جميع نطاقات الشبكة الخلوية"))
         bands.addView(TextView(this).apply {
-            text = "سيظهر هنا Band وEARFCN/NR-ARFCN وPCI وعرض النطاق إذا أرسلها الراوتر ضمن بيانات الواجهة. لا توجد حتى الآن استجابة موثقة تسمح بتغيير Band أو قفله بأمان."
-            textSize = 13f
+            text = "القائمة التالية تجمع نطاقات 3G و4G LTE و5G NR المنشورة لبعض إصدارات F@st 5866T. اختلاف نسخة العتاد والمودم وFirmware ومشغّل الشبكة قد يعني أن بعض النطاقات غير متاحة في جهازك."
+            textSize = 12f
             setTextColor(ink)
-            setPadding(0, dp(8), 0, dp(8))
+            setPadding(0, dp(7), 0, dp(10))
         })
+        fun bandGroup(title: String, values: String) {
+            val group = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = shape(pale, 13)
+            }
+            group.addView(TextView(this).apply {
+                text = title
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(navy)
+            })
+            group.addView(TextView(this).apply {
+                text = values
+                textSize = 13f
+                setTextColor(ink)
+                setLineSpacing(dp(3).toFloat(), 1f)
+                setPadding(0, dp(5), 0, 0)
+            })
+            bands.addView(group)
+            bands.addView(Space(this).apply {
+                layoutParams = LinearLayout.LayoutParams(1, dp(7))
+            })
+        }
+        bandGroup("3G • UMTS", "B1 — 2100 MHz\nB5 — 850 MHz\nB8 — 900 MHz")
+        bandGroup("4G • LTE FDD", "B1 — 2100 MHz\nB3 — 1800 MHz\nB5 — 850 MHz\nB7 — 2600 MHz\nB8 — 900 MHz\nB20 — 800 MHz\nB28 — 700 MHz\nB32 — 1500 MHz (SDL، استقبال فقط)")
+        bandGroup("4G • LTE TDD", "B38 — 2600 MHz\nB40 — 2300 MHz\nB41 — 2500 MHz\nB42 — 3500 MHz\nB43 — 3700 MHz")
+        bandGroup("5G • NR NSA", "n1 — 2100 MHz\nn3 — 1800 MHz\nn5 — 850 MHz\nn7 — 2600 MHz\nn8 — 900 MHz\nn20 — 800 MHz\nn28 — 700 MHz\nn38 — 2600 MHz\nn40 — 2300 MHz\nn41 — 2500 MHz\nn77 — 3300–4200 MHz")
+        bandGroup("5G • NR SA", "n1 / n3 / n5 / n7 / n8 / n20 / n28 / n38 / n40 / n41 / n77 / n78 (3500 MHz)")
         bands.addView(TextView(this).apply {
-            text = "قفل الترددات يحتاج معرفة أمر الكتابة الفعلي في Firmware هذا الراوتر. الفحص التالي يقرأ واجهات النطاق فقط ولا يغير أي إعداد."
+            text = "مهم: هذه قائمة مرجعية وليست نتيجة فحص مباشرة لجهازك، ولا تعني أن شبكة آسياسيل تبث كل هذه النطاقات في منطقتك. لا يمكن تحديد النطاق الحالي من bandinfo=1750 وحدها دون جدول ترميز موثوق."
             textSize = 12f
             setTextColor(Color.rgb(170, 90, 30))
+            setPadding(0, dp(4), 0, dp(8))
         })
         bands.addView(TextView(this).apply {
-            text = "لم نثبت وجود واجهة قراءة أو كتابة لهذه الإعدادات في Firmware SGJy100058. لن نرسل مسارات تخمينية؛ إذا كشف الراوتر إعداداً رسمياً فسنربطه بعد التحقق."
+            text = "حالة التحكم: عرض النطاقات فقط. لم نعثر في Firmware SGJy100058 على واجهة REST موثقة لتحديد نطاق LTE/NR أو قفله؛ لذلك لا توجد مربعات اختيار أو زر تطبيق وهمي. اختيار Auto أو 4G only يغيّر نوع الشبكة ولا يقفل B3 أو B7 مثلاً."
             textSize = 12f
             setTextColor(Color.rgb(170, 90, 30))
-            setPadding(0, dp(8), 0, dp(4))
-        })
-
-        bands.addView(TextView(this).apply {
-            text = "قفل النطاقات اليدوي غير مفعّل حالياً: لم نعثر على أمر كتابة موثّق لهذا البرنامج الثابت. أزلنا أزرار التجربة حتى لا تختلط حالة التطبيق بحالة الراوتر."
-            textSize = 12f
-            setTextColor(Color.rgb(170, 90, 30))
-            setPadding(0, dp(10), 0, dp(6))
+            setPadding(0, dp(4), 0, dp(6))
         })
         content.addView(bands)
 
