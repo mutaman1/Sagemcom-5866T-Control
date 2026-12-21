@@ -2046,15 +2046,32 @@ class MainActivity : Activity() {
         out.append("\nبيانات LTE / 4G\n")
         add(out, "حالة الواجهة", clean(lte, "status"))
         add(out, "تفعيل الواجهة كما أرسله الراوتر", clean(lte, "enable"))
-        add(out, "RSSI", clean(lte, "rssi"), " dBm")
-        add(out, "RSRP", clean(lte, "rsrp"), " dBm")
-        add(out, "RSRQ", clean(lte, "rsrq"), " dB")
-        add(out, "SINR", clean(lteInfo, "sinr"), " dB")
+        val lteRssi = clean(lte, "rssi")
+        val lteRsrp = clean(lte, "rsrp")
+        val lteRsrq = clean(lte, "rsrq")
+        val lteSinr = clean(lteInfo, "sinr")
+        add(out, "RSSI", lteRssi, " dBm")
+        add(out, "RSRP", lteRsrp, " dBm")
+        add(out, "RSRQ", lteRsrq, " dB")
+        add(out, "SINR", lteSinr, " dB")
         add(out, "PCI", clean(lteInfo, "pci"))
-        add(out, "BandInfo الخام", clean(lteInfo, "bandinfo") ?: clean(lte, "bandinfo"))
-        add(out, "عرض الرفع الخام", clean(lteInfo, "ui_bandwidth"))
-        add(out, "عرض التنزيل الخام", clean(lteInfo, "di_bandwidth"))
+        add(out, "BandInfo الخام (غير مفكك)", clean(lteInfo, "bandinfo") ?: clean(lte, "bandinfo"))
+        add(out, "عرض الرفع الخام (الوحدة غير مؤكدة)", clean(lteInfo, "ui_bandwidth"))
+        add(out, "عرض التنزيل الخام (الوحدة غير مؤكدة)", clean(lteInfo, "di_bandwidth"))
         add(out, "معرّف الخلية", clean(lteInfo, "gci"))
+        val rsrpValue = lteRsrp?.toDoubleOrNull()
+        val sinrValue = lteSinr?.toDoubleOrNull()
+        if (rsrpValue != null || sinrValue != null) {
+            val quality = when {
+                sinrValue != null && sinrValue >= 20 && (rsrpValue == null || rsrpValue >= -90) -> "ممتازة"
+                sinrValue != null && sinrValue >= 13 && (rsrpValue == null || rsrpValue >= -100) -> "جيدة جداً"
+                sinrValue != null && sinrValue >= 5 -> "جيدة"
+                rsrpValue != null && rsrpValue < -110 -> "ضعيفة"
+                else -> "متوسطة / تحتاج إلى تقييم حسب ظروف الشبكة"
+            }
+            out.append("تقييم تقريبي لجودة LTE: ").append(quality)
+                .append(" (استناداً إلى القياسات، وليس اختبار سرعة).\\n")
+        }
         if (lte == null) out.append("لم تصل بيانات واجهة LTE بنجاح.\n")
 
         val nr = firstInterface(json("/api/v1/cellular/interface_5g"))
