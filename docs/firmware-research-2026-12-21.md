@@ -156,3 +156,12 @@ Do not create or rename a file to `.gsdf`, `.bin`, or `.img` to try to satisfy t
 - The public LEDE request for F@st 5866T includes a Qualcomm X55/IPQ807x claim in the requester's description, but it is not a verified hardware teardown or vendor specification. This remains conflicting community evidence, not a basis for selecting a driver.
 - Therefore the chipset and AT access remain UNKNOWN. The next safe evidence is read-only device logs or vendor/operator-supplied hardware/firmware metadata. No driver installation, module loading, AT write, band-lock command, or firmware flash is authorized by these findings.
 - References: https://docs.kernel.org/networking/device_drivers/wwan/t7xx.html ; https://github.com/coolsnowwolf/lede/discussions/13744
+
+
+## Device log endpoint semantics verified from GUI service (2026-12-21)
+- `router-source/config.js` maps `maintenance.logs` to `/api/v1/device/log`.
+- `router-source/scripts.js` defines `SystemLogXswan.getLogs()` as an authenticated GET to that route and passes only `data[0].log` to the maintenance log UI. This confirms the route is a log-feed endpoint, not a documented hardware inventory or modem diagnostic interface.
+- The owner's previously supplied Maintenance > Logs screenshot contains historical operator messages including the note that 5G SA was already disabled at the logged time. This is a state/event message only; it does not identify the modem chipset or establish a supported method to enable SA.
+- The owner already supplied the device information and maintenance screenshots in this project conversation. Do not ask them to resend these screenshots or repeat the software/hardware version details.
+- Current safe conclusion: the existing evidence set is sufficient to establish model, hardware version, software/GUI version, the feature-only response from `GET /api/v1/device`, and the log-feed semantics. It is not sufficient to identify the modem SoC, expose a modem AT interface, or prove a CA/band-lock control path.
+- No extra request is necessary from the owner at this stage. Continue source analysis and only request new device-side evidence if a specific, safe, read-only check is identified that is not already covered.
