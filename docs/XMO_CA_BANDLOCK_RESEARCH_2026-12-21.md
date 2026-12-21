@@ -181,3 +181,25 @@ The same minified bundle contains a `mobileNetworkBands` constant with values `A
 ### Conclusion after this pass
 
 No individual LTE-band selection or band-lock REST endpoint is present in the checked-in GUI route map or its modern cellular service. The known `network_mode` endpoint only selects general network technology (including 4G-only), not a band such as B3/B7/B20/B28. No guessed endpoint or write request should be sent to the router. Keep LTE band locking marked as **not yet supported / unverified**, rather than displaying a nonfunctional control.
+
+## Follow-up: modem-level Quectel LTE band preference vs router access
+
+A separate hardware-level research pass found that the Quectel RG50xQ/RM5xxQ AT Commands Manual (Version 1.2, released 2021-08-09) documents `AT+QNWPREFCFG="lte_band"` as a preferred-LTE-band configuration. The parameter is a colon-separated list such as `B1:B3:B7`; omitting the list queries the current preference, while supplying it changes the modem configuration and takes effect immediately. This is a modem AT interface, not an HTTP REST route. See the Quectel manual, section 5.25.2, pp. 123: https://forums.quectel.com/uploads/short-url/zPLkDViUu8LbszpSV2IpL13nYhx.pdf#page=124
+
+The same manual lists the LTE bands supported by the RG50xQ/RM5xxQ family, but that family-wide list must not be treated as the exact enabled-band list of the router's customized modem firmware or carrier profile. The manual also separates `lte_band` (LTE preferred bands) from `mode_pref` (RAT selection such as LTE-only) and from 5G NSA/SA band preferences.
+
+A Quectel support reply in a thread specifically about RG501Q-EU recommends configuring band information via `AT+QCFG="band"` and cautions that cell locking with `AT+QNWLOCK` is not recommended for commercial use. The thread does not establish that the Sagemcom 5866T exposes this AT port to its web GUI or LAN API: https://forums.quectel.com/t/quectel-rg501q-eu/38007
+
+Quectel's Linux USB driver guide lists RG501Q-EU among modules using USB product ID 0x0800, but that is only a host-interface reference. It does not prove that this Sagemcom firmware exposes a usable modem AT serial node, QMI/MBIM control channel, or an authenticated bridge to it: https://quectel.com/content/uploads/2024/02/Quectel_UMTS_LTE_5G_Linux_USB_Driver_User_Guide_V3.1.pdf#page=12
+
+### What the current repository evidence establishes
+
+- The checked-in `router-source/` tree is a set of web GUI assets (JavaScript/configuration and captured text), not the router's Linux root filesystem or kernel/device-node inventory.
+- A source-wide search of the checked-in GUI assets for `AT+QNWPREFCFG`, `AT+QCFG`, `AT+QNWLOCK`, `band_lock`, `lte_band`, `bandmask`, `/dev/tty`, `qmi`, and `mbim` found no modem-command bridge or band-lock implementation. Matches for generic words such as “modem” are UI text, not command transport.
+- The existing modern REST route catalogue still has no LTE-band write endpoint. The verified `network_mode` route remains a network-technology selector, not a band selector.
+- Thus there are now two distinct findings: **the modem family may have an AT-level LTE preferred-band capability**, but **no supported path from the current F@st 5866T REST GUI/API to that modem command has been identified**.
+
+### Safe implementation decision
+
+Do not add an active band-lock control to the Android app yet. Do not send modem AT commands through guessed HTTP endpoints, and do not change modem USB mode, QMI/MBIM configuration, or radio bands as an experiment: those changes can disconnect the router and may require local recovery. The next proof needed is a vendor-supported, read-only modem-management interface exposed by this exact customized 5866T firmware, or official confirmation from Sagemcom/Asiacell that such an interface is supported. The exact modem model and firmware revision should be confirmed from the router itself before applying any module-specific assumptions.
+
