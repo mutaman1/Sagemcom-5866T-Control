@@ -78,3 +78,10 @@ These mappings prove the web UI knows the parameter names and intended data mode
 ### Next safe validation
 
 Use the authenticated router web UI's own Device Information page or browser developer tools to observe the XMO request made when the optional mobile-information section is enabled. Do not guess a REST path, alter TR-181 values, or send write requests. Do not disclose IMSI, IMEI, serial numbers, or full MAC addresses in captured logs.
+
+
+## XMO implementation caveat
+
+The captured `router-source/xmo.js` defines `$.xmo.getValuesTree=function(a,b,c){return ""}` in this source snapshot. Therefore the TR-181 path map above must be treated as a legacy/optional UI data model, not as proof that this captured REST-mode frontend can retrieve those values. The actual implementation may be supplied by another script/runtime in a different build, but it was not identified in the captured files. Do not build an Android feature that assumes these TR-181 values are available until a real authenticated response is observed.
+
+The directly implemented and confirmed REST methods in `Cellular5G` remain the reliable integration starting point: network type, interface details, RSSI, session and provider. Carrier aggregation status can be added only if the actual interface response contains CA fields or a separately observed authenticated request returns them.
