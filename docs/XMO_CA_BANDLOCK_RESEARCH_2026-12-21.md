@@ -235,3 +235,12 @@ The app's reference catalogue now also shows n78 under NR NSA as a module-family
 ### Exact next proof required
 
 Before implementing band selection, identify the installed module and hardware revision using an official read-only status/maintenance interface or vendor documentation for this exact firmware. Do not infer the module from the generic 5866T model name, from the 5g=true feature flag, or from the bandinfo=1750 value. Even after identification, the Android app still needs a supported, authenticated transport to the modem's band configuration and a verified read-back plus rollback procedure. The modem family's AT-command capability alone does not provide that transport.
+
+
+## Hardware identity conflict and correction (2026-12-21)
+
+Further model-specific research found conflicting public reports about the 5866T platform. One Whirlpool discussion states that the F@st 5866T uses a MediaTek T750 5G chipset, while a separate discussion about some TPG/Vodafone units describes an RG501Q-EA (Qualcomm X55) module. A separate community/OpenWrt request also claims Snapdragon X55, but its own description is a user-submitted, unverified hardware summary. These reports may describe different board or carrier variants, or may contain incorrect assumptions; they do not establish the hardware fitted to this Asiacell unit. Sources: https://forums.whirlpool.net.au/thread/3z4yz8nm ; https://forums.whirlpool.net.au/archive/3vx1k1r3-42 ; https://github.com/coolsnowwolf/lede/issues/13746
+
+**Correction to interpretation:** Do not assume the Quectel RG501Q command set applies to every F@st 5866T. The Quectel AT-command material is relevant only if the installed module is positively identified as a compatible Quectel variant. Conversely, do not assume the MediaTek T750 report proves this particular router's chipset. The existing app band list is a broad reference catalogue, not a per-device support report.
+
+The current REST responses already available from this unit (`/api/v1/cellular/interface`, `/api/v1/cellular/interface_5g`, and `/api/v1/device/features`) expose radio status and signal measurements but have not supplied an explicit modem model or a supported band-write interface. No new guessed API path or hardware command should be sent. A reliable next step requires an explicit module/board identifier from an official device-information page, vendor-supported read-only diagnostic, or manufacturer/ISP confirmation. Only then can the correct modem documentation and safe control transport be selected.
