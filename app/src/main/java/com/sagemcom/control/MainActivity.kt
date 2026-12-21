@@ -1640,31 +1640,39 @@ class MainActivity : Activity() {
         add(out, "مشغّل الشبكة", clean(providerRoot, "provider"))
 
         val sessionRoot = (json("/api/v1/cellular/session") as? JSONObject)?.optJSONObject("cellular")
-        val sessionArray = sessionRoot?.optJSONArray("session")
-        val dataArray = sessionRoot?.optJSONArray("data")
-        val session = sessionArray?.optJSONObject(0)
-        val dataUsage = dataArray?.optJSONObject(0)
-        val durationSeconds = session?.opt("duration")?.toString()?.toLongOrNull()
-        if (durationSeconds != null && durationSeconds >= 0L) {
-            val hours = durationSeconds / 3600
-            val minutes = (durationSeconds % 3600) / 60
-            val seconds = durationSeconds % 60
-            add(out, "مدة جلسة الاتصال", "%02d:%02d:%02d".format(hours, minutes, seconds))
-        }
-        fun bytesLabel(value: Any?): String? {
-            val bytes = value?.toString()?.toLongOrNull() ?: return null
-            if (bytes < 0L) return null
-            val units = listOf("B", "KB", "MB", "GB", "TB")
-            var amount = bytes.toDouble()
-            var unit = 0
-            while (amount >= 1024.0 && unit < units.lastIndex) {
-                amount /= 1024.0
-                unit++
+        if (sessionRoot != null) {
+            out.append("\\nمعلومات جلسة الاتصال (حسب الحقول التي يعيدها الراوتر)\\n")
+            val sensitiveKeys = setOf("imei", "imsi", "iccid", "pin", "puk", "password", "token", "secret", "key")
+            var shownSessionFields = 0
+            fun appendSessionFields(value: Any?, prefix: String, depth: Int) {
+                if (depth > 4 || shownSessionFields >= 20) return
+                when (value) {
+                    is JSONObject -> {
+                        val keys = value.keys()
+                        while (keys.hasNext() && shownSessionFields < 20) {
+                            val key = keys.next()
+                            if (sensitiveKeys.any { key.contains(it, ignoreCase = true) }) continue
+                            appendSessionFields(value.opt(key), if (prefix.isEmpty()) key else "$prefix.$key", depth + 1)
+                        }
+                    }
+                    is JSONArray -> {
+                        for (i in 0 until minOf(value.length(), 5)) {
+                            appendSessionFields(value.opt(i), "$prefix[$i]", depth + 1)
+                        }
+                    }
+                    null, JSONObject.NULL -> Unit
+                    else -> {
+                        val textValue = value.toString().trim()
+                        if (textValue.isNotEmpty() && textValue.length <= 120) {
+                            add(out, prefix, textValue)
+                            shownSessionFields++
+                        }
+                    }
+                }
             }
-            return "%.2f %s".format(amount, units[unit])
+            appendSessionFields(sessionRoot, "", 0)
+            if (shownSessionFields == 0) out.append("لم تُرجع الواجهة حقول جلسة قابلة للعرض.\\n")
         }
-        add(out, "البيانات المرسلة", bytesLabel(dataUsage?.opt("sent")))
-        add(out, "البيانات المستلمة", bytesLabel(dataUsage?.opt("received")))
 
         val lte = firstInterface(json("/api/v1/cellular/interface"))
         val lteInfo = lte?.optJSONObject("connect_info")
