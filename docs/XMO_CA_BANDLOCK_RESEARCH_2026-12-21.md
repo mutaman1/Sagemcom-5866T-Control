@@ -33,6 +33,8 @@ The same source also declares LTE band-selection paths in its legacy networkSett
 
 These paths prove that this GUI codebase knows about those data-model parameters. They do not prove that the parameters exist, are writable, or are exposed to the end-user role on the user's specific firmware.
 
+A cross-check of the supplied config.js shows the related legacy GUI modules are disabled in this firmware profile: backup3gLTE=false, enableBackup3gLTE=false, networkSettings=false, mobileParameters=false, showlte=false, and showMobileNetwork=false. The generic mobileConfiguration flag is enabled, but that module is used for basic APN configuration and does not enable the hidden band-selection page. The mobileInformation object appears as a catalogue declaration; the supplied scripts.js does not contain a caller that reads this object in the active 5G controller.
+
 ## Why the current Android REST client cannot read these paths
 
 The supplied router-source/xmo.js sets $.xmo.rest = true and contains an empty getValuesTree implementation. It has no working setValuesFlat/setValuesTree implementation and no working $.xmo.client.newRequest() implementation.
