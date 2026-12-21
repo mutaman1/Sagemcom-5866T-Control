@@ -383,7 +383,7 @@ class MainActivity : Activity() {
     private fun loadHosts(target: LinearLayout) {
         target.removeAllViews()
         target.addView(TextView(this).apply {
-            text = "جارٍ تحميل قائمة الأجهزة..."
+            text = "جارٍ قراءة الأجهزة وقوائم الاتصال المباشر..."
             textSize = 13f
             setTextColor(ink)
             setPadding(dp(8), dp(12), dp(8), dp(12))
@@ -391,33 +391,34 @@ class MainActivity : Activity() {
         scope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 runCatching {
-                    val (code, body) = get("/api/v1/hosts")
-                    if (code !in 200..299) throw IllegalStateException("HTTP $code: " + body.take(500))
-                    val root = JSONTokener(body).nextValue()
-                    val list = when (root) {
-                        is JSONArray -> {
-                            val first = root.optJSONObject(0)
-                            first?.optJSONObject("hosts")?.optJSONArray("list")
-                        }
-                        is JSONObject -> root.optJSONObject("hosts")?.optJSONArray("list")
-                        else -> null
-                    } ?: throw IllegalStateException("الاستجابة لا تحتوي على hosts.list")
-                    val devices = mutableListOf<JSONObject>()
-                    for (i in 0 until list.length()) {
-                        list.optJSONObject(i)?.let { devices.add(it) }
+                    fun parseHostList(body: String): JSONArray {
+                        val root = JSONTokener(body).nextValue()
+                        val first = if (root is JSONArray) root.optJSONObject(0) else root as? JSONObject
+                        return first?.optJSONObject("hosts")?.optJSONArray("list")
+                            ?: throw IllegalStateException("الاستجابة لا تحتوي على hosts.list")
                     }
-                    // Enrich hosts using the router's live per-radio association lists.
+
+                    val (hostCode, hostBody) = get("/api/v1/hosts")
+                    if (hostCode !in 200..299) throw IllegalStateException("hosts HTTP $hostCode: " + hostBody.take(300))
+                    val hostList = parseHostList(hostBody)
+                    val devices = mutableListOf<JSONObject>()
+                    for (i in 0 until hostList.length()) {
+                        hostList.optJSONObject(i)?.let { devices.add(JSONObject(it.toString())) }
+                    }
+
+                    // Association lists represent current Wi-Fi associations more reliably
+                    // than the cached "active" flag in /hosts on this firmware.
                     val bandByMac = mutableMapOf<String, String>()
+                    var associationReadSucceeded = false
                     listOf(
                         "/api/v1/wireless/assoclist24" to "2.4 GHz",
                         "/api/v1/wireless/assoclist5" to "5 GHz"
                     ).forEach { (path, label) ->
                         runCatching {
-                            val (assocCode, assocBody) = get(path)
-                            if (assocCode !in 200..299) return@runCatching
-                            val assocRoot = JSONTokener(assocBody).nextValue()
-                            val assocFirst = if (assocRoot is JSONArray) assocRoot.optJSONObject(0) else assocRoot as? JSONObject
-                            val assocList = assocFirst?.optJSONObject("hosts")?.optJSONArray("list") ?: return@runCatching
+                            val (code, body) = get(path)
+                            if (code !in 200..299) return@runCatching
+                            val assocList = parseHostList(body)
+                            associationReadSucceeded = true
                             for (index in 0 until assocList.length()) {
                                 val entry = assocList.optJSONObject(index) ?: continue
                                 val mac = entry.optString("macaddress").trim().uppercase()
@@ -425,38 +426,52 @@ class MainActivity : Activity() {
                             }
                         }
                     }
+
                     devices.forEach { device ->
                         val mac = device.optString("macaddress").trim().uppercase()
-                        device.put("_verifiedWifiBand", bandByMac[mac] ?: "")
+                        val band = bandByMac[mac]
+                        device.put("_verifiedWifiBand", band ?: "")
+                        device.put("_associatedNow", band != null)
                     }
-                    devices
+                    devices.sortWith(compareByDescending<JSONObject> {
+                        if (associationReadSucceeded) it.optBoolean("_associatedNow") else isDeviceActive(it)
+                    }.thenBy { it.optString("hostname").lowercase() })
+                    Triple(devices, associationReadSucceeded, bandByMac.size)
                 }
             }
             if (currentPage != "الأجهزة") return@launch
             target.removeAllViews()
-            outcome.onSuccess { devices ->
-                val active = devices.count { isDeviceActive(it) }
+            outcome.onSuccess { (devices, associationReadSucceeded, associatedCount) ->
+                val connectedCount = if (associationReadSucceeded) associatedCount else devices.count { isDeviceActive(it) }
                 val summary = card()
                 summary.addView(TextView(this@MainActivity).apply {
-                    text = "إجمالي الأجهزة: ${devices.size}    نشطة: $active    غير نشطة: ${devices.size - active}"
+                    text = "الأجهزة المسجلة: ${devices.size}    متصلة عبر Wi-Fi الآن: ${connectedCount}"
                     textSize = 14f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(navy)
                 })
+                summary.addView(TextView(this@MainActivity).apply {
+                    text = if (associationReadSucceeded)
+                        "تم تحديد الاتصال المباشر من قوائم الراوتر 2.4 و5 GHz."
+                    else
+                        "تعذر قراءة قوائم الارتباط؛ عُرضت الحالة الاحتياطية من hosts.active."
+                    textSize = 11f
+                    setTextColor(muted)
+                    setPadding(0, dp(5), 0, 0)
+                })
                 target.addView(summary)
-                if (devices.isEmpty()) {
-                    target.addView(TextView(this@MainActivity).apply {
-                        text = "لم يعرض الراوتر أي أجهزة."
-                        setTextColor(muted)
-                    })
+
+                val liveDevices = devices.filter {
+                    if (associationReadSucceeded) it.optBoolean("_associatedNow") else isDeviceActive(it)
                 }
-                devices.forEach { device ->
+                val oldDevices = devices.filterNot { liveDevices.contains(it) }
+
+                fun renderDevice(device: JSONObject, currentlyAssociated: Boolean) {
                     val name = device.optString("hostname").ifBlank { "جهاز بدون اسم" }
                     val ip = device.optString("ipaddress").ifBlank { "غير متاح" }
                     val mac = device.optString("macaddress").ifBlank { "غير متاح" }
                     val link = device.optString("link").ifBlank { "غير معروف" }
                     val band = device.optString("_verifiedWifiBand", "")
-                    val isActive = isDeviceActive(device)
                     val item = card()
                     item.addView(TextView(this@MainActivity).apply {
                         text = name
@@ -465,10 +480,10 @@ class MainActivity : Activity() {
                         setTextColor(navy)
                     })
                     item.addView(TextView(this@MainActivity).apply {
-                        text = (if (isActive) "● متصل الآن" else "○ غير نشط") +
+                        text = (if (currentlyAssociated) "● متصل الآن" else "○ جهاز محفوظ / غير متصل") +
                             "    •    $link" + if (band.isNotBlank()) "    •    Wi-Fi $band" else ""
                         textSize = 12f
-                        setTextColor(if (isActive) Color.rgb(24, 130, 80) else muted)
+                        setTextColor(if (currentlyAssociated) Color.rgb(24, 130, 80) else muted)
                         setPadding(0, dp(5), 0, dp(7))
                     })
                     item.addView(TextView(this@MainActivity).apply {
@@ -476,37 +491,26 @@ class MainActivity : Activity() {
                         textSize = 12f
                         setTextColor(ink)
                     })
-                    if (Regex("^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$").matches(mac)) {
-                        item.addView(action("حظر هذا الجهاز — غير متاح حالياً") {
-                            Toast.makeText(this@MainActivity, "الحظر غير مفعّل حتى نتحقق من أمر الكتابة في Firmware الراوتر.", Toast.LENGTH_LONG).show()
-                            return@action
-                            if (!routerSessionReady) {
-                                Toast.makeText(this@MainActivity, "سجّل الدخول أولاً.", Toast.LENGTH_SHORT).show()
-                                return@action
-                            }
-                            android.app.AlertDialog.Builder(this@MainActivity)
-                                .setTitle("تأكيد حظر الجهاز")
-                                .setMessage("سيتم حظر $name ($mac) من شبكة Wi-Fi. قد ينقطع اتصال هذا الجهاز. لا تحظر الهاتف الذي تستخدمه للتحكم بالراوتر.")
-                                .setNegativeButton("إلغاء", null)
-                                .setPositiveButton("حظر") { _, _ ->
-                                    scope.launch {
-                                        val result = withContext(Dispatchers.IO) {
-                                            runCatching { blockMacOnRouter(mac, name) }
-                                        }
-                                        Toast.makeText(
-                                            this@MainActivity,
-                                            result.getOrElse { "تعذر الحظر: ${it.message}" },
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                        if (result.isSuccess && currentPage == "الأجهزة") loadHosts(target)
-                                    }
-                                }.show()
-                        })
-                    }
                     target.addView(item)
                 }
+
+                if (liveDevices.isEmpty()) {
+                    target.addView(TextView(this@MainActivity).apply {
+                        text = "لم تظهر أجهزة مرتبطة حالياً بقوائم Wi-Fi. تحقق من أن الهاتف متصل بشبكة الراوتر."
+                        textSize = 12f
+                        setTextColor(muted)
+                        setPadding(dp(8), dp(10), dp(8), dp(10))
+                    })
+                } else {
+                    target.addView(sectionTitle("الأجهزة المتصلة الآن"))
+                    liveDevices.forEach { renderDevice(it, true) }
+                }
+                if (oldDevices.isNotEmpty()) {
+                    target.addView(sectionTitle("أجهزة محفوظة سابقاً — غير متصلة"))
+                    oldDevices.forEach { renderDevice(it, false) }
+                }
                 target.addView(TextView(this@MainActivity).apply {
-                    text = "تم التحقق من قراءة الأجهزة ونطاق Wi-Fi. الحظر غير مفعّل حتى نثبت أمر الكتابة الفعلي في الراوتر."
+                    text = "ملاحظة: نطاق Wi-Fi يظهر فقط عند وجود MAC مطابق في قائمة الارتباط الخاصة بذلك النطاق. الأجهزة السلكية لا تُصنّف ضمن قوائم Wi-Fi."
                     textSize = 11f
                     setTextColor(muted)
                     setPadding(dp(4), dp(4), dp(4), dp(12))
