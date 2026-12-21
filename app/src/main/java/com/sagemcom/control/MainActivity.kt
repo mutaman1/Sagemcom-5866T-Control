@@ -1339,7 +1339,7 @@ class MainActivity : Activity() {
         val after = readAclSnapshot()
         val verified = (0 until after.rules.length()).mapNotNull { after.rules.optJSONObject(it) }.any { it.optString("macaddress").equals(mac, ignoreCase = true) }
         if (!verified || after.mode != -1) error("لم يؤكد الراوتر قاعدة الحظر ووضع BLACKLIST عند إعادة القراءة. الوضع=${after.mode}، وجود MAC=$verified")
-        return "تم التحقق من حظر $mac بنجاح. وضع القائمة السوداء مفعّل."
+        return "تم حفظ قاعدة ACL والتحقق من وجودها وتفعيل BLACKLIST للجهاز $mac. هذا يؤكد إعداد القاعدة فقط، ولا يثبت أن الراوتر منع مرور الإنترنت؛ يجب اختبار انقطاع Wi-Fi فعلياً."
     }
 
     private fun removeMacRuleOnRouter(ruleId: String, mac: String): String {
@@ -1366,7 +1366,7 @@ class MainActivity : Activity() {
         val acl = card()
         acl.addView(sectionTitle("حظر الأجهزة عبر عنوان MAC"))
         acl.addView(TextView(this).apply {
-            text = "تستخدم هذه الصفحة أوامر MAC filter المحددة في واجهة الراوتر الأصلية، وتتحقق من النتيجة بإعادة قراءة ACL. الحظر يخص أجهزة Wi-Fi فقط، وقد يفصل الجهاز المحظور عن الشبكة."
+            text = "تستخدم هذه الصفحة أوامر MAC filter المحددة في واجهة الراوتر الأصلية، وتتحقق من حفظ القاعدة ووضع ACL بإعادة القراءة. هذا تحقق من الإعداد فقط وليس دليلاً على منع مرور الإنترنت؛ يجب التأكد من انقطاع Wi-Fi على الجهاز المختبر."
             textSize = 12f
             setTextColor(muted)
             setPadding(0, dp(6), 0, dp(8))
@@ -1467,7 +1467,7 @@ class MainActivity : Activity() {
                         }.getOrElse { "تعذر إكمال الحظر: ${it.message}" } }
                         if (currentPage == "الأمان") {
                             aclStatus.text = result
-                            if (result.startsWith("تم التحقق")) refreshAclRules?.invoke()
+                            if (result.startsWith("تم حفظ قاعدة ACL")) refreshAclRules?.invoke()
                         }
                     }
                 }.show()
