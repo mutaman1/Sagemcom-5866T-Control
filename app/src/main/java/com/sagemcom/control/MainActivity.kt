@@ -31,6 +31,8 @@ class MainActivity : Activity() {
     @Volatile private var routerSessionReady = false
     private val loginInProgress = AtomicBoolean(false)
     private var connectionResult: TextView? = null
+    private var pendingAclMac: String? = null
+    private var pendingAclDeviceName: String? = null
 
     private val navy = Color.rgb(8, 25, 52)
     private val blue = Color.rgb(0, 132, 224)
@@ -491,6 +493,14 @@ class MainActivity : Activity() {
                         textSize = 12f
                         setTextColor(ink)
                     })
+                    val normalizedMac = mac.trim().uppercase()
+                    if (band.isNotBlank() && Regex("^[0-9A-F]{2}(:[0-9A-F]{2}){5}$").matches(normalizedMac)) {
+                        item.addView(action("حظر هذا الجهاز عبر Wi-Fi") {
+                            pendingAclMac = normalizedMac
+                            pendingAclDeviceName = name
+                            showPage("الأمان")
+                        })
+                    }
                     target.addView(item)
                 }
 
@@ -1223,6 +1233,10 @@ class MainActivity : Activity() {
         acl.addView(aclDevice)
         acl.addView(fieldLabel("عنوان MAC"))
         val aclMac = input("AA:BB:CC:DD:EE:FF", "")
+        pendingAclMac?.let { aclMac.setText(it) }
+        pendingAclDeviceName?.let { aclDevice.setText(it) }
+        pendingAclMac = null
+        pendingAclDeviceName = null
         acl.addView(aclMac)
         val aclStatus = TextView(this).apply {
             text = "لم تتم قراءة قائمة الحظر بعد."
