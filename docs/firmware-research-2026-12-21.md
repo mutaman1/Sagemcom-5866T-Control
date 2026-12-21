@@ -148,3 +148,11 @@ Do not create or rename a file to `.gsdf`, `.bin`, or `.img` to try to satisfy t
 - Sensitive identifiers visible on the label/photos (serial number, IMEI, MAC address, barcodes) are deliberately not reproduced in this report.
 - Official iiNet setup documentation lists a Sagemcom 5866 5G modem, consistent with the unit's branding/model. Community Whirlpool posts specifically claim the 5866T uses MediaTek T750; this is stronger model-specific evidence than the unrelated Qualcomm X55/IPQ807x LEDE issue submission, but remains community-reported and is not direct silicon verification for this individual unit. Treat MediaTek T750 as the leading hypothesis, not a confirmed board fact.
 - No board photo, SoC marking, boot log, /proc/cpuinfo, kernel device-tree, or verified firmware image has yet confirmed the SoC or memory/partition layout. Do not flash alternate firmware based only on the packaging or community claim.
+
+
+## Linux WWAN driver research clarification (2026-12-21)
+- Official Linux kernel documentation for the `t7xx` WWAN driver explicitly describes support for the MediaTek T700 modem family, not the T750 by name. It documents MBIM and AT control interfaces (for example `/dev/wwan0at0`) when the matching PCIe modem and driver are present and managed by userspace.
+- This is architectural reference material only. It does not identify the SoC in this F@st 5866T, prove that its firmware contains the `mtk_t7xx` driver, or prove that an AT device node is exposed. Do not ask the owner to run AT commands or write modem settings based on this reference.
+- The public LEDE request for F@st 5866T includes a Qualcomm X55/IPQ807x claim in the requester's description, but it is not a verified hardware teardown or vendor specification. This remains conflicting community evidence, not a basis for selecting a driver.
+- Therefore the chipset and AT access remain UNKNOWN. The next safe evidence is read-only device logs or vendor/operator-supplied hardware/firmware metadata. No driver installation, module loading, AT write, band-lock command, or firmware flash is authorized by these findings.
+- References: https://docs.kernel.org/networking/device_drivers/wwan/t7xx.html ; https://github.com/coolsnowwolf/lede/discussions/13744
