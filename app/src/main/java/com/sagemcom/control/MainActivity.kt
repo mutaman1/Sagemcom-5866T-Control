@@ -2044,6 +2044,27 @@ class MainActivity : Activity() {
         val providerRoot = providerContainer?.optJSONObject("cellular") ?: providerContainer
         add(out, "مشغّل الشبكة", clean(providerRoot, "provider"))
 
+        // Some firmware builds expose the cellular module identity in nested
+        // interface metadata. Show only non-sensitive identification fields;
+        // never dump the raw response because it may contain subscriber IDs.
+        val interfacePayload = json("/api/v1/cellular/interface")
+        val moduleFields = listOf(
+            "modulemodel" to "موديل وحدة المودم",
+            "modemmodel" to "طراز المودم",
+            "modulemanufacturer" to "شركة وحدة المودم",
+            "modemmanufacturer" to "شركة المودم",
+            "modemfirmwareversion" to "Firmware المودم",
+            "modulefirmwareversion" to "إصدار Firmware الوحدة",
+            "modemrevision" to "مراجعة المودم"
+        )
+        val moduleLines = moduleFields.mapNotNull { (key, label) ->
+            findScalar(interfacePayload, setOf(key))?.let { "$label: $it" }
+        }.distinct()
+        if (moduleLines.isNotEmpty()) {
+            out.append("\\nتعريف وحدة الاتصال الخلوي (إذا كان Firmware يكشفها)\\n")
+            moduleLines.forEach { out.append(it).append('\\n') }
+        }
+
         val sessionContainer = firstObject(json("/api/v1/cellular/session"))
         val sessionRoot = sessionContainer?.optJSONObject("cellular") ?: sessionContainer
         if (sessionRoot != null) {
