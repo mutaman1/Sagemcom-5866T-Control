@@ -1055,28 +1055,41 @@ class MainActivity : Activity() {
                     .onFailure { e -> dnsResult.text = "فشلت القراءة: " + (e.message ?: "خطأ") }
             }
         })
-        dns.addView(action("حفظ DNS (بانتظار التحقق)") {
-            dnsResult.text = "الحفظ معطّل مؤقتاً: ثبتنا قراءة DNS فقط، ولم نثبت صيغة PUT المقبولة من هذا البرنامج الثابت. لم يُرسل أي تغيير."
-            return@action
+        dns.addView(action("حفظ DNS") {
             if (!routerSessionReady) { dnsResult.text = "سجّل الدخول أولاً."; return@action }
             val p4 = primaryDns.text.toString().trim()
             val s4 = secondaryDns.text.toString().trim()
+            val desiredEnabled = dnsEnabled.isChecked
             fun validIpv4(v: String): Boolean {
                 val parts = v.split(".")
                 return parts.size == 4 && parts.all { part -> val n = part.toIntOrNull(); n != null && n in 0..255 && part.isNotEmpty() && (part.length == 1 || !part.startsWith("0")) }
             }
-            if (dnsEnabled.isChecked && (!validIpv4(p4) || !validIpv4(s4))) { dnsResult.text = "أدخل عنواني IPv4 صحيحين."; return@action }
+            if (desiredEnabled && (!validIpv4(p4) || !validIpv4(s4))) { dnsResult.text = "أدخل عنواني IPv4 صحيحين."; return@action }
             android.app.AlertDialog.Builder(this).setTitle("تأكيد تغيير DNS")
-                .setMessage(if (dnsEnabled.isChecked) "سيتم تطبيق خادمي DNS المدخلين. قد يؤدي إدخال عناوين خاطئة إلى تعذر فتح المواقع." else "سيتم إيقاف DNS اليدوي والعودة إلى DNS المزود.")
+                .setMessage(if (desiredEnabled) "سيتم تطبيق DNS الأساسي $p4 والثانوي $s4. قد يؤدي إدخال عناوين خاطئة إلى تعذر فتح المواقع." else "سيتم إيقاف DNS اليدوي والعودة إلى DNS المزود.")
                 .setNegativeButton("إلغاء", null).setPositiveButton("تأكيد") { _, _ ->
                     dnsResult.text = "جارٍ حفظ الإعداد..."
                     scope.launch {
                         val message = withContext(Dispatchers.IO) { runCatching {
-                            val payload = JSONObject().put("enable", if (dnsEnabled.isChecked) 1 else 0).put("primary", p4).put("secondary", s4)
+                            val payload = JSONObject()
+                                .put("enable", if (desiredEnabled) 1 else 0)
+                                .put("primary", p4)
+                                .put("secondary", s4)
                             val pair = putJson("/api/v1/dns/ipv4", payload)
-                            if (pair.first !in 200..299) error("HTTP " + pair.first + ": " + pair.second.take(300))
-                            "قبل الراوتر طلب الحفظ (HTTP " + pair.first + "). اضغط قراءة DNS للتأكد من القيم."
-                        }.getOrElse { "فشل الحفظ: " + (it.message ?: "خطأ غير معروف") } }
+                            if (pair.first !in 200..299) error("رفض الراوتر الحفظ: HTTP " + pair.first + ": " + pair.second.take(300))
+                            val (verifyCode, verifyBody) = get("/api/v1/dns/ipv4")
+                            if (verifyCode !in 200..299) error("قبل الراوتر الطلب لكن تعذرت قراءة التحقق: HTTP " + verifyCode)
+                            val root = JSONTokener(verifyBody).nextValue()
+                            val first = if (root is JSONArray) root.optJSONObject(0) else root as? JSONObject
+                            val saved = first?.optJSONObject("DNS")?.optJSONArray("static")?.optJSONObject(0)
+                                ?: error("تعذرت قراءة DNS.static بعد الحفظ")
+                            val enabledNow = saved.optString("enable").equals("true", true) || saved.optString("enable") == "1"
+                            if (enabledNow != desiredEnabled) error("الراوتر لم يؤكد حالة DNS المطلوبة.")
+                            if (desiredEnabled && (saved.optString("primary") != p4 || saved.optString("secondary") != s4)) {
+                                error("الراوتر أعاد عناوين DNS مختلفة عن القيم المطلوبة.")
+                            }
+                            "تم حفظ DNS والتحقق منه بنجاح (HTTP " + pair.first + ")."
+                        }.getOrElse { "فشل حفظ DNS أو التحقق منه: " + (it.message ?: "خطأ غير معروف") } }
                         if (currentPage == "الإنترنت") dnsResult.text = message
                     }
                 }.show()
