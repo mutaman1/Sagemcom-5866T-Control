@@ -849,7 +849,7 @@ class MainActivity : Activity() {
             apnResult.text = "جارٍ قراءة ملفات APN..."
             scope.launch {
                 val report = withContext(Dispatchers.IO) { runCatching {
-                    val (code, body) = get("/api/v1/cellular/access_point/")
+                    val (code, body) = get("/api/v1/cellular/access_point")
                     if (code !in 200..299) error("HTTP $code: ${body.take(400)}")
                     formatResponse(body)
                 } }
@@ -877,7 +877,7 @@ class MainActivity : Activity() {
                     scope.launch {
                         val message = withContext(Dispatchers.IO) { runCatching {
                             val (code, body) = postForm(
-                                "/api/v1/cellular/access_point/",
+                                "/api/v1/cellular/access_point",
                                 mapOf(
                                     "enable" to "true",
                                     "apn" to nameValue,
