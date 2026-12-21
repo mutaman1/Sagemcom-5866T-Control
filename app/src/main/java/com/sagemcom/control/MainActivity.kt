@@ -1813,7 +1813,7 @@ class MainActivity : Activity() {
                         try {
                             val (code, body) = get(path)
                             append("HTTP ").append(code).append("\n")
-                            append(formatResponse(body).take(1400)).append("\n")
+                            append(formatDiagnosticResponse(body).take(1400)).append("\n")
                         } catch (error: Exception) {
                             append("خطأ اتصال: ").append(error.message).append("\n")
                         }
@@ -1854,6 +1854,48 @@ class MainActivity : Activity() {
                 }
             }
             resultView.text = summarizeNetwork(responses)
+        }
+    }
+
+    // Diagnostic output may contain modem/SIM identifiers or credentials.
+    // Redact sensitive fields before showing endpoint responses in the UI.
+    private fun formatDiagnosticResponse(raw: String): String {
+        return try {
+            val value = JSONTokener(raw).nextValue()
+            val lines = mutableListOf<String>()
+            val sensitive = listOf(
+                "imei", "imsi", "iccid", "msisdn", "serial", "password",
+                "passphrase", "token", "secret", "privatekey", "pin", "puk"
+            )
+            fun walk(item: Any?, prefix: String, depth: Int) {
+                if (depth > 5 || lines.size >= 70) return
+                when (item) {
+                    is JSONObject -> {
+                        val keys = item.keys()
+                        while (keys.hasNext() && lines.size < 70) {
+                            val key = keys.next()
+                            val path = if (prefix.isBlank()) key else "$prefix.$key"
+                            val normalized = key.lowercase().replace(Regex("[^a-z0-9]"), "")
+                            if (sensitive.any { normalized.contains(it) }) {
+                                lines.add("$path: [محجوب]")
+                            } else {
+                                walk(item.opt(key), path, depth + 1)
+                            }
+                        }
+                    }
+                    is JSONArray -> {
+                        for (i in 0 until minOf(item.length(), 20)) {
+                            walk(item.opt(i), "$prefix[$i]", depth + 1)
+                        }
+                    }
+                    JSONObject.NULL, null -> lines.add("$prefix: —")
+                    else -> lines.add("$prefix: $item")
+                }
+            }
+            walk(value, "", 0)
+            if (lines.isEmpty()) "استجابة فارغة." else lines.joinToString("\n")
+        } catch (_: Exception) {
+            "استجابة غير JSON؛ تم إخفاء المحتوى الخام احتياطياً."
         }
     }
 
