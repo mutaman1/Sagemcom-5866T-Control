@@ -264,3 +264,8 @@ The same legacy menu maps these to `4g3gauto`, `4gOnly`, `4g800Only`, `4g1800Onl
 Crucially, the controller that consumes this menu is the old `Backup3g` / LTE-backup GUI path. The supplied `config.js` explicitly disables `networkSettings`, `backup3gLTE`, `enableBackup3gLTE`, `mobileParameters`, `showlte`, and `showMobileNetwork`. Therefore these strings are not evidence that the primary built-in cellular modem can be locked from this firmware's active REST interface. Do not expose them as working Android controls.
 
 This source review narrows what the old UI once offered, but does not change the implementation decision: no band-lock write is available until a supported endpoint or functioning legacy XMO transport is independently confirmed.
+
+
+## Second-pass search for NR band controls
+
+A case-insensitive scan of the complete supplied `router-source/scripts.js` found no occurrences of `NRBand`, `NRBandRequested`, `BandMask`, `bandMask`, `bandLock`, `band_lock`, or recognizable NR band identifiers such as `n78`, `n41`, and `n28`. The only `BandRequested` / `PreferredAccessTechnology` references remain in the legacy cellular/backup configuration described above. This is negative evidence limited to the supplied GUI JavaScript; it does not prove that the modem silicon lacks NR band selection, only that this firmware bundle exposes no such control in the inspected source.
