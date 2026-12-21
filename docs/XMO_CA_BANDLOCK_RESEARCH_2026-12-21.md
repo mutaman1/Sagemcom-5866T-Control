@@ -145,3 +145,39 @@ This is stronger evidence than the earlier UI-value list: the Auto/700/800/1800/
 ### Updated implementation decision
 
 Do not add an LTE band-lock control based on the legacy Backup3gLTE selector. The current evidence indicates that the page and its feature gates are disabled on this firmware, and the writer depends on the unavailable legacy XMO API. The only verified modern cellular controls remain the explicitly defined REST operations in `MobileConfigXSwanService` (network mode/search mode, roaming, and SIM/PIN operations). None is equivalent to LTE band locking.
+
+
+## Follow-up: full modern cellular REST route inventory and independent research
+
+Inspected the complete `router-source/config.js` REST route map and the `MobileConfigXSwanService` implementation in `router-source/scripts.js`.
+
+### Cellular REST routes explicitly declared by this firmware GUI
+
+The GUI declares these cellular paths:
+
+- `GET /api/v1/cellular/network_type`
+- `GET /api/v1/cellular/interface`
+- `GET /api/v1/cellular/interface_5g`
+- `GET /api/v1/cellular/interface/rssi`
+- `GET /api/v1/cellular/interface_5g/rssi`
+- `GET /api/v1/cellular/interface/network_search_mode` and `PUT` with `network_search_mode`
+- `GET /api/v1/cellular/interface/network_mode` and `PUT` with `mode`
+- `GET /api/v1/cellular/roaming` and `PUT` with `roaming`
+- SIM/PIN state, PIN and PIN-check paths
+- APN and provider/IMEI paths
+
+The modern `MobileConfigXSwanService` only reads/writes network search mode, general network mode, roaming, and SIM PIN actions. Its UI choices for `networkMode` are `Auto`, `Disable 5G/4G`, and `4G only`. These are radio/network technology modes, not LTE band selection.
+
+### A misleading constant found in the shared JavaScript bundle
+
+The same minified bundle contains a `mobileNetworkBands` constant with values `Auto`, `3G only`, `FDD only`, `TDD/B40 only`, and `4G only`. A source-wide occurrence check found no use of this constant in the REST `MobileConfigXSwanService`, and the REST route map has no corresponding band endpoint. It is therefore not evidence of an available band-lock control on this firmware. In particular, `FDD only` and `TDD/B40 only` are broad radio-category selections, not individual LTE band numbers.
+
+### Independent API research
+
+- The HINT Control project's open Band Locking discussion says the known shared Arcadyan/Sagemcom API endpoints did not expose preferred/required band selection and that firmware inspection or carefully controlled discovery would be needed. The discussion remains open; it is not a device-specific finding for the Asiacell 5866T. See https://github.com/zacharee/HINTControl/issues/4.
+- The current `python-sagemcom-api` REST implementation supports selected REST helpers (device info, hosts, reboot, etc.) and explicitly restricts XPath reads/writes to legacy mode. Its current client source contains no cellular band-lock helper or band-specific REST route. See https://github.com/iMicknl/python-sagemcom-api/blob/main/sagemcom_api/client.py.
+- The 5866T's own observed `/cgi/json-req` response is HTTP 404, so the legacy XPath path cannot be used on this installed firmware.
+
+### Conclusion after this pass
+
+No individual LTE-band selection or band-lock REST endpoint is present in the checked-in GUI route map or its modern cellular service. The known `network_mode` endpoint only selects general network technology (including 4G-only), not a band such as B3/B7/B20/B28. No guessed endpoint or write request should be sent to the router. Keep LTE band locking marked as **not yet supported / unverified**, rather than displaying a nonfunctional control.
