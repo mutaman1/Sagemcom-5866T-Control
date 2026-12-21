@@ -93,3 +93,11 @@ Do not create or rename a file to `.gsdf`, `.bin`, or `.img` to try to satisfy t
 - Wi-Fi Alliance/device certification metadata identifies F@st 5866T and Linux OS, but does not identify the cellular SoC. Retail listings and marketplace descriptions claiming X55 are not reliable hardware evidence.
 - Therefore SoC, board revision, cellular module, storage type, partition layout, boot chain, and firmware signing keys remain UNKNOWN for this specific unit. Do not build, cross-flash, or select AT commands based on either chipset assumption.
 - The router's own UI/API evidence and firmware version are not enough to determine the exact board. The next safe route is vendor/operator documentation or an authenticated, unit-specific firmware manifest/package supplied by the operator; no upload or flash test should be attempted.
+
+
+## Read-only device metadata route found in shared UI config (2026-12-21)
+- The checked-in shared router-source/config.js declares deviceInfoXswan: /api/v1/device and maintenance.logs: /api/v1/device/log. This establishes that the shared UI knows a device-information route, but does not prove which fields the 5866T backend returns.
+- The same config contains a bootloaderVersion feature flag set to disabled (enable: false). This is evidence that the shared UI has an optional bootloader-version display feature, not evidence that the value is available through the current REST API or enabled on this unit.
+- The source also declares /api/v1/cellular/interface, /api/v1/cellular/interface_5g, /api/v1/cellular/network_type, and /api/v1/device/features; these are already known cellular/feature routes and do not expose a confirmed SoC or partition map.
+- Safe next check, if performed locally by the owner: use only an authenticated GET to the already-declared /api/v1/device route and inspect the JSON response for model, hardware, board, platform, bootloader, or software identifiers. Do not send POST/PUT/DELETE requests, do not call the firmware upload CGI, and redact serial numbers, MAC addresses, IMEI/IMSI, tokens, and passwords before sharing output.
+- No evidence in the checked-in route configuration identifies a supported REST endpoint for reading raw flash partitions, bootloader environment, secure-boot state, or modem AT-port mapping.
