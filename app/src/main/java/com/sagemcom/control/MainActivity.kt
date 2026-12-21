@@ -2133,7 +2133,7 @@ class MainActivity : Activity() {
                 else -> "متوسطة / تحتاج إلى تقييم حسب ظروف الشبكة"
             }
             out.append("تقييم تقريبي لجودة LTE: ").append(quality)
-                .append(" (استناداً إلى القياسات، وليس اختبار سرعة).\\n")
+                .append(" (استناداً إلى القياسات، وليس اختبار سرعة).\n")
         }
         if (lte == null) out.append("لم تصل بيانات واجهة LTE بنجاح.\n")
 
