@@ -56,3 +56,20 @@ A separate LEDE/QWRT support discussion provides more detail but does not resolv
 - The LEDE discussion mentions secure boot and QWRT firmware. It does not provide a supported band-selection command or a stock Sagemcom REST write endpoint.
 
 Operational decision unchanged: do not flash QWRT/OpenWrt, access boot interfaces, or send chipset-specific AT commands as part of this Android-app task. No primary-modem band-lock write path for stock SGJy100058 has been demonstrated.
+
+
+### User-device diagnostic result (build 217, 2026-12-21)
+
+The updated Android app scanned the two existing read-only endpoints and the user supplied these results:
+- LTE `/api/v1/cellular/interface`: `bandinfo=1750` and `connect_info.bandinfo=1750`.
+- LTE `connect_info.ui_bandwidth=5` and `connect_info.di_bandwidth=5`; units/semantics were not established by the returned data.
+- 5G `/api/v1/cellular/interface_5g`: `bandinfo` and `connect_info.bandinfo` were empty; both bandwidth fields were `0`.
+- No non-sensitive modem identity fields (manufacturer/model/chipset/baseband/version) were returned by these two endpoint responses.
+
+Interpretation:
+- The raw value `1750` must not be converted into an LTE band number or frequency without a vendor schema.
+- The 5G response does not show an active NR band in this diagnostic; it does not prove that the hardware lacks 5G capability.
+- The absence of identity keys in these responses means this diagnostic path cannot identify the radio module.
+- No write request was sent and the Apply control remains disabled.
+
+Next safe evidence needed: vendor/ISP documentation for this exact firmware or a clearly readable external hardware/regulatory label that identifies the modem module. Do not open the router or probe undocumented write endpoints for this step.
