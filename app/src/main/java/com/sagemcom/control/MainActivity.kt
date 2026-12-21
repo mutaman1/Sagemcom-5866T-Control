@@ -1868,6 +1868,7 @@ class MainActivity : Activity() {
                 "passphrase", "token", "secret", "privatekey", "private_key",
                 "authorization", "cookie", "csrf", "sessionid", "session_id",
                 "wifi_key", "wifikey", "adminpassword", "admin_password",
+                "macaddress", "bssid", "ssid", "username",
                 "pin", "puk"
             )
             fun walk(item: Any?, prefix: String, depth: Int) {
@@ -1894,6 +1895,9 @@ class MainActivity : Activity() {
                     JSONObject.NULL, null -> lines.add("$prefix: —")
                     else -> lines.add("$prefix: $item")
                 }
+            }
+            if (value !is JSONObject && value !is JSONArray) {
+                return "استجابة JSON ليست كائناً أو قائمة؛ تم إخفاء المحتوى احتياطياً."
             }
             walk(value, "", 0)
             if (lines.isEmpty()) "استجابة فارغة." else lines.joinToString("\n")
