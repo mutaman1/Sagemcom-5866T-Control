@@ -861,30 +861,59 @@ class MainActivity : Activity() {
                 bandSupportStatus.text = "سجّل الدخول أولاً من قسم الاتصال."
                 return@action
             }
-            bandSupportStatus.text = "جارٍ قراءة واجهة LTE المعروفة فقط..."
+            bandSupportStatus.text = "جارٍ فحص حقول LTE و5G المتداخلة (قراءة فقط)..."
             scope.launch {
                 val probe = withContext(Dispatchers.IO) {
                     runCatching {
-                        val (code, body) = get("/api/v1/cellular/interface")
-                        if (code !in 200..299) error("واجهة LTE أعادت HTTP $code")
-                        val keys = listOf(
-                            "band_lock", "bandlock", "supported_bands",
-                            "allowed_bands", "band_selection", "band_requested"
-                        )
-                        keys.filter { key -> body.contains("\"" + key + "\"") }
+                        val paths = listOf("/api/v1/cellular/interface", "/api/v1/cellular/interface_5g")
+                        val matches = mutableListOf<String>()
+                        val failures = mutableListOf<String>()
+                        val interesting = Regex("band|earfcn|arfcn|caactive|ca_info|scc|pcc|preferredaccess|bandrequested|frequency|freq")
+                        paths.forEach { path ->
+                            val (code, body) = get(path)
+                            if (code !in 200..299) failures.add("$"+"path: HTTP $"+"code")
+                            else {
+                                val root = JSONTokener(body).nextValue()
+                                fun scan(value: Any?, prefix: String, depth: Int) {
+                                    if (depth > 8 || matches.size >= 40) return
+                                    when (value) {
+                                        is JSONObject -> {
+                                            val iterator = value.keys()
+                                            while (iterator.hasNext() && matches.size < 40) {
+                                                val key = iterator.next()
+                                                val child = value.opt(key)
+                                                val childPath = if (prefix.isEmpty()) key else "$"+"prefix.$"+"key"
+                                                if (interesting.containsMatchIn(key)) {
+                                                    when (child) {
+                                                        is JSONObject -> matches.add("$"+"path → $"+"childPath: [object]")
+                                                        is JSONArray -> matches.add("$"+"path → $"+"childPath: [array, ${" "+"child.length()}]".replace("${ ", "${"))
+                                                        null, JSONObject.NULL -> matches.add("$"+"path → $"+"childPath: null")
+                                                        else -> matches.add("$"+"path → $"+"childPath: ${" "+"child.toString().take(90)}".replace("${ ", "${"))
+                                                    }
+                                                }
+                                                if (child is JSONObject || child is JSONArray) scan(child, childPath, depth + 1)
+                                            }
+                                        }
+                                        is JSONArray -> for (i in 0 until value.length()) { if (matches.size < 40) scan(value.opt(i), "$"+"prefix[$"+"i]", depth + 1) }
+                                    }
+                                }
+                                scan(root, "", 0)
+                            }
+                        }
+                        Triple(matches.distinct(), failures, paths.size)
                     }
                 }
                 if (currentPage == "4G / 5G") {
-                    probe.onSuccess { found ->
-                        bandSupportStatus.text = if (found.isEmpty()) {
-                            "نتيجة الفحص: واجهة LTE لم تُرجع حقول قفل نطاق معروفة. القفل غير مثبت، وزر التطبيق يبقى معطلاً."
-                        } else {
-                            "ظهرت حقول قراءة محتملة: " + found.joinToString("، ") +
-                                ". وجودها لا يثبت وجود واجهة كتابة؛ لذلك يبقى التطبيق معطلاً حتى توثيق المسار والتحقق منه."
+                    probe.onSuccess { (found, failures, checked) ->
+                        val report = buildString {
+                            append("اكتمل فحص $"+"checked واجهتين: LTE و5G.\n")
+                            if (found.isEmpty()) append("لم تظهر حقول متداخلة مرتبطة بالنطاق أو CA أو التردد.\n")
+                            else { append("الحقول المطابقة (قراءة فقط):\n"); found.forEach { append("• ").append(it).append('\n') } }
+                            if (failures.isNotEmpty()) { append("واجهات لم تُقرأ:\n"); failures.forEach { append("• ").append(it).append('\n') } }
+                            append("ظهور حقل لا يثبت وجود أمر كتابة أو قفل. لم يُرسل أي تغيير، وزر التطبيق يبقى معطلاً.")
                         }
-                    }.onFailure {
-                        bandSupportStatus.text = "تعذر فحص الدعم: " + (it.message ?: "خطأ غير معروف") + ". لم يُرسل أي أمر تغيير."
-                    }
+                        bandSupportStatus.text = report
+                    }.onFailure { bandSupportStatus.text = "تعذر فحص الحقول: " + (it.message ?: "خطأ غير معروف") + ". لم يُرسل أي أمر تغيير." }
                 }
             }
         })
