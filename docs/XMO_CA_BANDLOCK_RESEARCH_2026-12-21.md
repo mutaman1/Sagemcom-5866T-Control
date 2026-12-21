@@ -244,3 +244,23 @@ Further model-specific research found conflicting public reports about the 5866T
 **Correction to interpretation:** Do not assume the Quectel RG501Q command set applies to every F@st 5866T. The Quectel AT-command material is relevant only if the installed module is positively identified as a compatible Quectel variant. Conversely, do not assume the MediaTek T750 report proves this particular router's chipset. The existing app band list is a broad reference catalogue, not a per-device support report.
 
 The current REST responses already available from this unit (`/api/v1/cellular/interface`, `/api/v1/cellular/interface_5g`, and `/api/v1/device/features`) expose radio status and signal measurements but have not supplied an explicit modem model or a supported band-write interface. No new guessed API path or hardware command should be sent. A reliable next step requires an explicit module/board identifier from an official device-information page, vendor-supported read-only diagnostic, or manufacturer/ISP confirmation. Only then can the correct modem documentation and safe control transport be selected.
+
+
+## Additional legacy menu values confirmed by source review
+
+A second pass through the minified `router-source/scripts.js` recovered the exact legacy `preferredModes` and `bandFrequency` arrays:
+
+| Legacy menu label | Legacy `BandRequested` value |
+|---|---|
+| Auto | `Auto` |
+| LTE 800 MHz only | `800MHZ` |
+| LTE 1800 MHz only | `1800MHZ` |
+| LTE 2600 MHz only | `2600MHZ` |
+| LTE 700 MHz only | `700MHZ` |
+| LTE 2100 MHz only | `2100MHZ` |
+
+The same legacy menu maps these to `4g3gauto`, `4gOnly`, `4g800Only`, `4g1800Only`, `4g2600Only`, `4g700Only`, and `4g2100Only` in its `preferredModes` array. This is a finite list of menu values, **not** a complete list of all LTE bands supported by the modem, and it contains no NR/5G band choices.
+
+Crucially, the controller that consumes this menu is the old `Backup3g` / LTE-backup GUI path. The supplied `config.js` explicitly disables `networkSettings`, `backup3gLTE`, `enableBackup3gLTE`, `mobileParameters`, `showlte`, and `showMobileNetwork`. Therefore these strings are not evidence that the primary built-in cellular modem can be locked from this firmware's active REST interface. Do not expose them as working Android controls.
+
+This source review narrows what the old UI once offered, but does not change the implementation decision: no band-lock write is available until a supported endpoint or functioning legacy XMO transport is independently confirmed.
