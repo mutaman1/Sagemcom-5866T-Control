@@ -269,3 +269,14 @@ This source review narrows what the old UI once offered, but does not change the
 ## Second-pass search for NR band controls
 
 A case-insensitive scan of the complete supplied `router-source/scripts.js` found no occurrences of `NRBand`, `NRBandRequested`, `BandMask`, `bandMask`, `bandLock`, `band_lock`, or recognizable NR band identifiers such as `n78`, `n41`, and `n28`. The only `BandRequested` / `PreferredAccessTechnology` references remain in the legacy cellular/backup configuration described above. This is negative evidence limited to the supplied GUI JavaScript; it does not prove that the modem silicon lacks NR band selection, only that this firmware bundle exposes no such control in the inspected source.
+
+
+## Public hardware-band references (not a firmware control interface)
+
+Public reseller specifications for some F@st 5866T variants list LTE FDD B1/B3/B5/B7/B8/B20/B28/B32, LTE TDD B38/B40/B41/B42/B43, and NR bands including n1/n3/n5/n7/n8/n20/n28/n38/n40/n41/n77/n78. These are model-family claims, not an authoritative specification for every regional/carrier hardware revision. A community discussion also mentions an RG501Q-EU module in a 5866T, but this is not a verified identification of the user's unit.
+
+References:
+- https://www.sing4g.com/product-page/sagemcom-fast-5866t-5g-3-3gbps-3lan-32wifi
+- https://forums.whirlpool.net.au/archive/97xq2k13-5
+
+These references may guide future compatibility research only. They do **not** prove which bands are enabled by the user's carrier firmware, do not prove a specific CA combination, and do not provide a supported Android/REST band-lock command. Do not expose a selectable band-lock control based only on these marketing/community claims, and do not send guessed AT/QMI commands to the router.
