@@ -1017,7 +1017,17 @@ class MainActivity : Activity() {
                                 )
                             )
                             if (code !in 200..299) error("HTTP $code: ${body.take(400)}")
-                            "قبل الراوتر إضافة ملف APN (HTTP $code). استخدم قراءة APN للتحقق من ظهوره."
+                            val (verifyCode, verifyBody) = get("/api/v1/cellular/access_point")
+                            if (verifyCode !in 200..299) error("قبل الراوتر الطلب لكن تعذرت قراءة التحقق: HTTP $verifyCode")
+                            val verifyRoot = JSONTokener(verifyBody).nextValue()
+                            val verifyFirst = if (verifyRoot is JSONArray) verifyRoot.optJSONObject(0) else verifyRoot as? JSONObject
+                            val accessPoints = verifyFirst?.optJSONObject("cellular")?.optJSONArray("access_points")
+                                ?: error("تعذرت قراءة قائمة access_points بعد الإضافة")
+                            val found = (0 until accessPoints.length()).any { index ->
+                                accessPoints.optJSONObject(index)?.optString("apn", "")?.equals(nameValue, true) == true
+                            }
+                            if (!found) error("قبل الراوتر طلب الإضافة لكنه لم يُظهر ملف APN المطلوب عند إعادة القراءة.")
+                            "تمت إضافة ملف APN والتحقق من ظهوره في القائمة. لم يتم تفعيله تلقائياً."
                         }.getOrElse { "فشلت إضافة APN: ${it.message}" } }
                         if (currentPage == "الإنترنت") apnResult.text = message
                     }
