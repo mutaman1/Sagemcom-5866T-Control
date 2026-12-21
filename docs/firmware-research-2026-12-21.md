@@ -85,3 +85,11 @@ Do not create or rename a file to `.gsdf`, `.bin`, or `.img` to try to satisfy t
 - Another report mentions `SGJy100230` but does not provide an image; discussion explicitly notes lack of OpenWrt/ROOter support.
 - GitHub code search within this project's default branch found no firmware binary or package artifact indexed under these version strings or `GSDF`.
 - Conclusion remains unchanged: no safe package to analyze or install has been located. A version number sighting is not evidence that the image is downloadable or compatible.
+
+
+## SoC identification caution (2026-12-21)
+- Public evidence remains conflicting. A Whirlpool user asserts the 5866T uses MediaTek T750, but this is an unverified community statement, not a board-level identification for every carrier/SKU.
+- A LEDE/OpenWrt issue contains a Qualcomm X55/IPQ807x claim in the requester's device description, but it is also unverified; a maintainer reply raises Secure Boot. Do not treat the requester's hardware description as authoritative.
+- Wi-Fi Alliance/device certification metadata identifies F@st 5866T and Linux OS, but does not identify the cellular SoC. Retail listings and marketplace descriptions claiming X55 are not reliable hardware evidence.
+- Therefore SoC, board revision, cellular module, storage type, partition layout, boot chain, and firmware signing keys remain UNKNOWN for this specific unit. Do not build, cross-flash, or select AT commands based on either chipset assumption.
+- The router's own UI/API evidence and firmware version are not enough to determine the exact board. The next safe route is vendor/operator documentation or an authenticated, unit-specific firmware manifest/package supplied by the operator; no upload or flash test should be attempted.
