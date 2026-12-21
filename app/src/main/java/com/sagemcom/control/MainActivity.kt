@@ -1720,7 +1720,7 @@ class MainActivity : Activity() {
                         }
                         Thread.sleep(1000)
                     }
-                    throw IllegalStateException("انتهت مهلة انتظار Traceroute. آخر استجابة:\\n" + formatResponse(lastBody).take(900))
+                    throw IllegalStateException("انتهت مهلة انتظار Traceroute. آخر استجابة:\n" + formatResponse(lastBody).take(900))
                 }.getOrElse { "فشل Traceroute: " + (it.message ?: "خطأ غير معروف") }
             }
             if (currentPage == "الإنترنت") output.text = result
@@ -1780,10 +1780,10 @@ class MainActivity : Activity() {
                         append("\n--- ").append(path).append(" ---\n")
                         try {
                             val (code, body) = get(path)
-                            append("HTTP ").append(code).append("\\n")
-                            append(formatResponse(body).take(1400)).append("\\n")
+                            append("HTTP ").append(code).append("\n")
+                            append(formatResponse(body).take(1400)).append("\n")
                         } catch (error: Exception) {
-                            append("خطأ اتصال: ").append(error.message).append("\\n")
+                            append("خطأ اتصال: ").append(error.message).append("\n")
                         }
                     }
                 }
@@ -1966,7 +1966,7 @@ class MainActivity : Activity() {
             return scan(caInfo)
         }
 
-        val out = StringBuilder("معلومات الشبكة المقروءة من الراوتر\\n")
+        val out = StringBuilder("معلومات الشبكة المقروءة من الراوتر\n")
         val networkContainer = firstObject(json("/api/v1/cellular/network_type"))
         val network = networkContainer?.optJSONObject("cellular") ?: networkContainer
         add(out, "نوع الشبكة", clean(network, "network_type"))
@@ -2062,7 +2062,7 @@ class MainActivity : Activity() {
         add(out, "الحامل الثانوي SCC2", scc2)
         add(out, "عرض SCC2", scc2Width)
         if (ca == null && scc1 == null && scc2 == null) {
-            out.append("حقول CA وSCC غير موجودة في استجابة REST الحالية؛ لا يمكن استنتاج دمج الترددات من دعم 5G أو BandInfo الأساسي.\\n")
+            out.append("حقول CA وSCC غير موجودة في استجابة REST الحالية؛ لا يمكن استنتاج دمج الترددات من دعم 5G أو BandInfo الأساسي.\n")
         }
         val rssiRoot = (json("/api/v1/cellular/interface/rssi") as? JSONObject)?.optJSONObject("cellular")
         if (clean(lte, "rssi") == null) add(out, "RSSI من endpoint المنفصل", clean(rssiRoot, "rssi"), " dBm")
