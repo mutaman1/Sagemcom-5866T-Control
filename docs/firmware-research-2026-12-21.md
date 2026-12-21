@@ -54,3 +54,14 @@ A deeper inspection of the checked-in `config.js` and `xmo.js` changes the earli
 
 ### Updated interpretation
 There is a firmware-upload implementation in the shared web UI source, so it would be inaccurate to say that no upload path exists at all. However, we have not established that this particular router exposes or accepts that path, what signed package format it requires, or whether the ACS-only restriction blocks local updates. No request has been sent to the router and no file should be uploaded as a test. The missing verified, exact-SKU firmware image and recovery/partition information remain hard blockers for safe installation or custom firmware development.
+
+## Feature-flag detail found in config.js
+The shared UI configuration also contains two separate flags in its feature table:
+
+- `firmwareUpgrade: { enable: false }`
+- `firmwareUpgradeRest: { enable: true }`
+
+This split is significant but not conclusive. It suggests the older/general firmware-upgrade UI feature is disabled while a REST-related firmware-upgrade feature is enabled in this source configuration. It does **not** prove the 5866T server accepts local uploads, and it does not override the ACS-only warning in the UI strings. The checked-in source set does not include the referenced `views/mysagemcombox.maintenance.firmware-update.html` template, so the exact rendered controls and their feature gating cannot be confirmed from this repository snapshot.
+
+### Safe next check
+The only useful next device-side check would be a read-only inspection of the already-rendered firmware-update page and its normal browser network log while simply opening that page (no file selection, no upload, and no POST to the firmware endpoints). This could establish whether the page is hidden, shows an ACS-only notice, or presents a local file picker on this exact build. Do not manually call `/cgi-bin/upload_firmware.cgi` or `/api/v1/FirmwareUpgrade` as a probe.
