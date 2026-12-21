@@ -167,3 +167,31 @@ Interpretation:
 
 ### App display recommendation
 Show the reported provider, LTE signal metrics, PCI and cell ID as observed values. Label BandInfo and bandwidth as “raw router values” until decoded. Keep NR and CA in an “unavailable / not confirmed by router response” state, not “disabled”. Keep the interface status (Up) separate from the enable boolean. Do not add a band-lock control based on this sample: it contains no confirmed write endpoint or accepted band-lock payload.
+
+
+## Latest user-supplied LTE sample (2026-12-21, later session)
+
+The user later supplied another sanitized readout from the same router:
+
+| Field | Latest sample |
+|---|---:|
+| Network type | 4G |
+| Provider string returned by router | Vodafone |
+| LTE interface status | Up |
+| LTE interface enable flag | false (do not interpret this field alone as radio-off) |
+| RSSI | -54 dBm |
+| RSRP | -81 dBm |
+| RSRQ | -8 dB |
+| SINR | 22 dB |
+| PCI | 161 |
+| Raw BandInfo | 40540 (encoding not established; do not map to an LTE band) |
+| Raw UL / DL bandwidth fields | 5 / 5 (units not established; do not label MHz) |
+| Cell ID | Omitted from this documentation copy; not needed for capability conclusions |
+| Session duration | 103401 (unit not established) |
+| Session received / sent counters | Omitted from this documentation copy; values are usage metadata, not radio capability evidence |
+| 5G / NR | No active NR connection was returned in the supplied sample |
+| CA / SCC | No explicit CaActive or SCC fields were supplied; status remains unknown |
+
+The LTE signal values in this sample are consistent with a usable LTE connection; SINR is strong and RSRP/RSRQ are good. The router's provider string is recorded as returned and does not independently establish the SIM's home network or roaming status. The user has also stated that 5G service is not currently enabled/available in their area, so absent NR service must not be reported as a router fault.
+
+This sample does not establish a specific LTE band, carrier aggregation, NR registration, or a supported band-lock write operation. Do not infer the band from raw BandInfo 40540 or the bandwidth values 5/5.
