@@ -216,3 +216,9 @@ A public Sagemcom integration documents that newer firmware builds exposing only
 Generic modem/router documentation from other vendors shows that CA diagnostics normally require explicit component-carrier data (primary/secondary carrier, band, bandwidth, and cell state). Those commands and interfaces are vendor-specific and must not be transplanted to this Sagemcom firmware. In particular, no Teltonika `gsmctl` command or Qualcomm/MediaTek AT/QMI command is assumed to exist on this router.
 
 The public sources reviewed did not establish a supported F@st 5866T REST route for `CaActive`, `CAInfo/SC`, or band locking. The actionable path remains to inspect the exact firmware's own route/service definitions and any read-only diagnostics it exposes. Until a real response supplies CA/SCC fields, the Android app should report CA as "غير معروف / لم توفر الواجهة بياناته" rather than on/off, and must not present a band-lock control.
+
+## Band-lock feasibility cross-check (2026-12-21)
+
+A public HINTControl discussion about the shared Nokia / Arcadyan / Sagemcom APIs reports that the known API endpoints did not expose preferred/required cellular-band selection; the discussion leaves discovery of a supported API unresolved. This is consistent with the exact firmware evidence in this repository: the visible legacy `BandRequested` selector belongs to disabled Backup3gLTE code and depends on legacy XMO writes, while the modern REST cellular service exposes only general network mode and related settings.
+
+For this F@st 5866T firmware, the Android app therefore must not expose a band selector that appears functional. Keep the verified `Auto` / `4G only` network-mode control clearly labelled as network technology selection, not band locking. A true band-lock feature can be added only after an actual firmware-supported write interface and accepted band values are confirmed, together with a safe rollback path.
