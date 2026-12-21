@@ -47,6 +47,6 @@
 - `docs/cellular-api-findings-2026-12-21.md`: حقول الشبكة الخلوية وحدود قراءة CA.
 - `docs/firmware-capability-notes.md`: ملاحظات السرعة وقفل الترددات وقدرات Firmware.
 - `docs/XMO_CA_BANDLOCK_RESEARCH_2026-12-21.md`: اكتشاف مسارات XMO الداخلية لـ CA وSCC وBandRequested، والفرق بين XMO legacy وREST.
-- `docs/ROUTER_LIVE_TEST_CHECKLIST.md`: خطوات اختبار DNS والحظر وقراءة CA بأمان، مع حدود قفل النطاقات.
+- `docs/ROUTER_LIVE_TEST_CHECKLIST.md`: خطوات اختبار DNS والحظر وقراءة CA بأمان، مع حدود قفل النطاقات.\n- `docs/cellular-live-snapshot-2026-12-21.md`: ملخص منقح لآخر قراءة LTE/5G شاركها المستخدم، مع تفسير القيم الخام وحدود CA وقفل النطاق.
 
 - حالة Carrier Aggregation في شاشة 4G/5G تميّز الآن بين نشط/غير نشط فقط عند وجود قيمة صريحة من الراوتر، وتعرض «غير معروف» عند غياب حقول CA؛ وجود SCC وحده يُعرض كدليل جزئي لا كإثبات نهائي.
