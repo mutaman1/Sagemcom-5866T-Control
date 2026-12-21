@@ -43,3 +43,4 @@
 - `docs/ROUTER_API_FINDINGS.md`: نتائج فحص REST وواجهات Wi-Fi وDNS وACL.
 - `docs/cellular-api-findings-2026-12-21.md`: حقول الشبكة الخلوية وحدود قراءة CA.
 - `docs/firmware-capability-notes.md`: ملاحظات السرعة وقفل الترددات وقدرات Firmware.
+- `docs/XMO_CA_BANDLOCK_RESEARCH_2026-12-21.md`: اكتشاف مسارات XMO الداخلية لـ CA وSCC وBandRequested، والفرق بين XMO legacy وREST.
