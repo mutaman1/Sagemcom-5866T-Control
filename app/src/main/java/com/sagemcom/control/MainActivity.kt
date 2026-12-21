@@ -528,7 +528,9 @@ class MainActivity : Activity() {
                         "/api/v1/cellular/interface/network_mode",
                         "/api/v1/cellular/interface/network_search_mode",
                         "/api/v1/cellular/interface/rssi",
-                        "/api/v1/cellular/interface_5g/rssi"
+                        "/api/v1/cellular/interface_5g/rssi",
+                        "/api/v1/cellular/provider",
+                        "/api/v1/cellular/session"
                     )
                     linkedMapOf<String, Pair<Int, String>>().apply {
                         paths.forEach { path ->
@@ -688,25 +690,12 @@ class MainActivity : Activity() {
             setPadding(0, dp(8), 0, dp(4))
         })
 
-        // Demo-only controls: visual state inside the app; no router request is sent.
-        var demoBandLockEnabled = false
-        val demoBandLockStatus = TextView(this).apply {
-            text = "الحالة التجريبية: غير مفعّل — الأزرار شكلية ولا تغيّر إعدادات الراوتر."
+        bands.addView(TextView(this).apply {
+            text = "قفل النطاقات اليدوي غير مفعّل حالياً: لم نعثر على أمر كتابة موثّق لهذا البرنامج الثابت. أزلنا أزرار التجربة حتى لا تختلط حالة التطبيق بحالة الراوتر."
             textSize = 12f
-            setTextColor(muted)
+            setTextColor(Color.rgb(170, 90, 30))
             setPadding(0, dp(10), 0, dp(6))
-        }
-        bands.addView(action("تفعيل قفل النطاقات  •  تجريبي") {
-            demoBandLockEnabled = true
-            demoBandLockStatus.text = "الحالة التجريبية: مفعّل داخل التطبيق فقط. لم يتم قفل أي نطاق في الراوتر."
-            demoBandLockStatus.setTextColor(Color.rgb(170, 90, 30))
         })
-        bands.addView(action("إلغاء قفل النطاقات  •  تجريبي") {
-            demoBandLockEnabled = false
-            demoBandLockStatus.text = "الحالة التجريبية: غير مفعّل. لم يتم إرسال أي أمر إلى الراوتر."
-            demoBandLockStatus.setTextColor(muted)
-        })
-        bands.addView(demoBandLockStatus)
         content.addView(bands)
 
         val ca = card()
@@ -725,7 +714,9 @@ class MainActivity : Activity() {
                 "/api/v1/cellular/interface",
                 "/api/v1/cellular/interface/rssi",
                 "/api/v1/cellular/interface_5g",
-                "/api/v1/cellular/interface_5g/rssi"
+                "/api/v1/cellular/interface_5g/rssi",
+                        "/api/v1/cellular/provider",
+                        "/api/v1/cellular/session"
             ))
         })
         ca.addView(TextView(this).apply {
@@ -1521,7 +1512,9 @@ class MainActivity : Activity() {
                     "/api/v1/cellular/interface/network_mode",
                     "/api/v1/cellular/interface/network_search_mode",
                     "/api/v1/cellular/interface/rssi",
-                    "/api/v1/cellular/interface_5g/rssi"
+                    "/api/v1/cellular/interface_5g/rssi",
+                        "/api/v1/cellular/provider",
+                        "/api/v1/cellular/session"
                 )
                 linkedMapOf<String, Pair<Int, String>>().apply {
                     paths.forEach { path ->
@@ -1608,6 +1601,36 @@ class MainActivity : Activity() {
         val out = StringBuilder("معلومات الشبكة المقروءة من الراوتر\n")
         val network = (json("/api/v1/cellular/network_type") as? JSONObject)?.optJSONObject("cellular")
         add(out, "نوع الشبكة", clean(network, "network_type"))
+
+        val providerRoot = (json("/api/v1/cellular/provider") as? JSONObject)?.optJSONObject("cellular")
+        add(out, "مشغّل الشبكة", clean(providerRoot, "provider"))
+
+        val sessionRoot = (json("/api/v1/cellular/session") as? JSONObject)?.optJSONObject("cellular")
+        val sessionArray = sessionRoot?.optJSONArray("session")
+        val dataArray = sessionRoot?.optJSONArray("data")
+        val session = sessionArray?.optJSONObject(0)
+        val dataUsage = dataArray?.optJSONObject(0)
+        val durationSeconds = session?.opt("duration")?.toString()?.toLongOrNull()
+        if (durationSeconds != null && durationSeconds >= 0L) {
+            val hours = durationSeconds / 3600
+            val minutes = (durationSeconds % 3600) / 60
+            val seconds = durationSeconds % 60
+            add(out, "مدة جلسة الاتصال", "%02d:%02d:%02d".format(hours, minutes, seconds))
+        }
+        fun bytesLabel(value: Any?): String? {
+            val bytes = value?.toString()?.toLongOrNull() ?: return null
+            if (bytes < 0L) return null
+            val units = listOf("B", "KB", "MB", "GB", "TB")
+            var amount = bytes.toDouble()
+            var unit = 0
+            while (amount >= 1024.0 && unit < units.lastIndex) {
+                amount /= 1024.0
+                unit++
+            }
+            return "%.2f %s".format(amount, units[unit])
+        }
+        add(out, "البيانات المرسلة", bytesLabel(dataUsage?.opt("sent")))
+        add(out, "البيانات المستلمة", bytesLabel(dataUsage?.opt("received")))
 
         val lte = firstInterface(json("/api/v1/cellular/interface"))
         val lteInfo = lte?.optJSONObject("connect_info")
