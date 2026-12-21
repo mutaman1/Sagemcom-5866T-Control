@@ -2038,7 +2038,7 @@ class MainActivity : Activity() {
                 (nrPci != null && nrPci != "0") ||
                 (nrRsrp != null && nrRsrp != "-140")
             if (!nrActive) {
-                out.append("لا توجد بيانات NR فعالة في هذه القراءة. القيم الافتراضية مثل -140 dBm ليست قياس تغطية مؤكداً.\n")
+                out.append("لم تُرجع الواجهة اتصال NR / 5G فعالاً في هذه القراءة. القيم الافتراضية مثل -140 dBm لا تثبت وجود تغطية أو عطل؛ قد تكون الخدمة غير متاحة في المنطقة حالياً.\n")
             } else {
                 add(out, "RSSI", clean(nr, "rssi"), " dBm")
                 add(out, "RSRP", nrRsrp, " dBm")
@@ -2056,13 +2056,26 @@ class MainActivity : Activity() {
         val scc2 = clean(lte, "SCC2BandInfo") ?: caSecondary(2, "BandInfo")
         val scc1Width = caSecondary(1, "BandWidth")
         val scc2Width = caSecondary(2, "BandWidth")
-        add(out, "حالة CA", ca)
+
+        // Only explicit modem values can confirm the CA state.
+        // SCC details alone are evidence, but do not replace CaActive.
+        val caState = when (ca?.trim()?.lowercase()) {
+            "1", "true", "yes", "on", "enabled", "active" -> "نشط (أكد الراوتر)"
+            "0", "false", "no", "off", "disabled", "inactive" -> "غير نشط (أكد الراوتر)"
+            else -> when {
+                !scc1.isNullOrBlank() || !scc2.isNullOrBlank() ->
+                    "بيانات SCC موجودة، لكن حالة CA الصريحة غير متوفرة"
+                else -> "غير معروف — Firmware لم يرجع حقول CA"
+            }
+        }
+        add(out, "حالة دمج الترددات", caState)
+        add(out, "قيمة CaActive الخام", ca)
         add(out, "الحامل الثانوي SCC1", scc1)
         add(out, "عرض SCC1", scc1Width)
         add(out, "الحامل الثانوي SCC2", scc2)
         add(out, "عرض SCC2", scc2Width)
         if (ca == null && scc1 == null && scc2 == null) {
-            out.append("حقول CA وSCC غير موجودة في استجابة REST الحالية؛ لا يمكن استنتاج دمج الترددات من دعم 5G أو BandInfo الأساسي.\n")
+            out.append("لا تتوفر حالياً حقول CaActive أو SCC في استجابة REST؛ لا يمكن تأكيد تشغيل CA أو إيقافه، ولا يجوز استنتاجه من دعم 5G أو BandInfo الأساسي.\\n")
         }
         val rssiRoot = (json("/api/v1/cellular/interface/rssi") as? JSONObject)?.optJSONObject("cellular")
         if (clean(lte, "rssi") == null) add(out, "RSSI من endpoint المنفصل", clean(rssiRoot, "rssi"), " dBm")
