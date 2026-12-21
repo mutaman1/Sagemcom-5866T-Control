@@ -101,3 +101,10 @@ Do not create or rename a file to `.gsdf`, `.bin`, or `.img` to try to satisfy t
 - The source also declares /api/v1/cellular/interface, /api/v1/cellular/interface_5g, /api/v1/cellular/network_type, and /api/v1/device/features; these are already known cellular/feature routes and do not expose a confirmed SoC or partition map.
 - Safe next check, if performed locally by the owner: use only an authenticated GET to the already-declared /api/v1/device route and inspect the JSON response for model, hardware, board, platform, bootloader, or software identifiers. Do not send POST/PUT/DELETE requests, do not call the firmware upload CGI, and redact serial numbers, MAC addresses, IMEI/IMSI, tokens, and passwords before sharing output.
 - No evidence in the checked-in route configuration identifies a supported REST endpoint for reading raw flash partitions, bootloader environment, secure-boot state, or modem AT-port mapping.
+
+
+## Owner's live GET result for /api/v1/device (2026-12-21)
+- The user queried the router's /api/v1/device route while authenticated. The returned JSON contains only the feature array: wifi=true, 5g=true, docsis=false.
+- This confirms the route is reachable but, on this unit/build, the response does not disclose model name, hardware revision, SoC, bootloader version, RAM/storage, or partition layout.
+- Do not infer active 5G service from the 5g feature flag; it only indicates the feature is enabled/advertised.
+- Next safe evidence source is the router's own Device Info > General page, if present, which may display Hardware Version, Software Version, GUI Version, and uptime. Do not expose serial number, WAN/LAN MAC, IMEI, IMSI, or credentials in any shared capture.
