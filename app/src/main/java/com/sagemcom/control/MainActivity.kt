@@ -1851,10 +1851,17 @@ class MainActivity : Activity() {
         val network = (json("/api/v1/cellular/network_type") as? JSONObject)?.optJSONObject("cellular")
         add(out, "نوع الشبكة", clean(network, "network_type"))
 
-        val providerRoot = (json("/api/v1/cellular/provider") as? JSONObject)?.optJSONObject("cellular")
+        fun firstObject(value: Any?): JSONObject? = when (value) {
+            is JSONArray -> value.optJSONObject(0)
+            is JSONObject -> value
+            else -> null
+        }
+        val providerContainer = firstObject(json("/api/v1/cellular/provider"))
+        val providerRoot = providerContainer?.optJSONObject("cellular") ?: providerContainer
         add(out, "مشغّل الشبكة", clean(providerRoot, "provider"))
 
-        val sessionRoot = (json("/api/v1/cellular/session") as? JSONObject)?.optJSONObject("cellular")
+        val sessionContainer = firstObject(json("/api/v1/cellular/session"))
+        val sessionRoot = sessionContainer?.optJSONObject("cellular") ?: sessionContainer
         if (sessionRoot != null) {
             out.append("\nمعلومات جلسة الاتصال (حسب الحقول التي يعيدها الراوتر)\n")
             val sensitiveKeys = setOf("imei", "imsi", "iccid", "pin", "puk", "password", "token", "secret", "key")
