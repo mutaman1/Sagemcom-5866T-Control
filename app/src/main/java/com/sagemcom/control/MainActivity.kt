@@ -532,7 +532,7 @@ class MainActivity : Activity() {
                     )
                     linkedMapOf<String, Pair<Int, String>>().apply {
                         paths.forEach { path ->
-                            put(path, runCatching { get(path) }.getOrElse { -1 to (it.message ?: "تعذر الاتصال") })
+                            put(path, runCatching { this@MainActivity.get(path) }.getOrElse { -1 to (it.message ?: "تعذر الاتصال") })
                         }
                     }
                 }
@@ -1512,7 +1512,7 @@ class MainActivity : Activity() {
         }
         content.addView(resultView)
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
+            val responses = withContext(Dispatchers.IO) {
                 val paths = listOf(
                     "/api/v1/device/features",
                     "/api/v1/cellular/network_type",
@@ -1523,20 +1523,14 @@ class MainActivity : Activity() {
                     "/api/v1/cellular/interface/rssi",
                     "/api/v1/cellular/interface_5g/rssi"
                 )
-                buildString {
+                linkedMapOf<String, Pair<Int, String>>().apply {
                     paths.forEach { path ->
-                        append("\n--- ").append(path).append(" ---\n")
-                        try {
-                            val (code, body) = get(path)
-                            append("HTTP ").append(code).append("\n")
-                            append(formatResponse(body)).append("\n")
-                        } catch (error: Exception) {
-                            append("خطأ: ").append(error.message).append("\n")
-                        }
+                        put(path, runCatching { this@MainActivity.get(path) }
+                            .getOrElse { -1 to (it.message ?: "تعذر الاتصال") })
                     }
                 }
             }
-            resultView.text = summarizeNetwork(result)
+            resultView.text = summarizeNetwork(responses)
         }
     }
 
