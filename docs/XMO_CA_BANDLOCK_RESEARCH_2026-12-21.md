@@ -209,3 +209,10 @@ The same Quectel manual explicitly lists **RG501Q-EU** in its applicable-module 
 
 Accordingly, the best next technical checkpoint is not another guessed REST URL: it is confirming the exact module identification/revision and whether the router firmware has a supported AT transport. A read-only identity query through a vendor-supported maintenance interface would establish that; no band write should be attempted during discovery.
 
+## External cross-check (2026-12-21)
+
+A public Sagemcom integration documents that newer firmware builds exposing only `/api/v1` are not supported by its legacy `/cgi/json-req` integration. This is consistent with this router's observed `/cgi/json-req` HTTP 404 and the REST-only XMO shim in the supplied source. It does not provide a replacement CA endpoint.
+
+Generic modem/router documentation from other vendors shows that CA diagnostics normally require explicit component-carrier data (primary/secondary carrier, band, bandwidth, and cell state). Those commands and interfaces are vendor-specific and must not be transplanted to this Sagemcom firmware. In particular, no Teltonika `gsmctl` command or Qualcomm/MediaTek AT/QMI command is assumed to exist on this router.
+
+The public sources reviewed did not establish a supported F@st 5866T REST route for `CaActive`, `CAInfo/SC`, or band locking. The actionable path remains to inspect the exact firmware's own route/service definitions and any read-only diagnostics it exposes. Until a real response supplies CA/SCC fields, the Android app should report CA as "غير معروف / لم توفر الواجهة بياناته" rather than on/off, and must not present a band-lock control.
