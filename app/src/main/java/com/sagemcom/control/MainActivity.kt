@@ -579,6 +579,10 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         intro.addView(action("تحديث بيانات 4G / 5G") {
+            if (!routerSessionReady) {
+                result.text = "سجّل الدخول إلى الراوتر أولاً من قسم الاتصال؛ لم تُرسل أي طلبات قراءة محمية."
+                return@action
+            }
             result.text = "جارٍ الاتصال بالراوتر وقراءة بيانات الشبكة..."
             scope.launch {
                 val responses = withContext(Dispatchers.IO) {
@@ -1785,6 +1789,11 @@ class MainActivity : Activity() {
 
     // Safe, read-only endpoint checks. These requests never modify router settings.
     private fun probeRouterApis(title: String, paths: List<String>) {
+        if (!routerSessionReady) {
+            val notice = infoCard(title, "سجّل الدخول إلى الراوتر أولاً من قسم الاتصال. لم تُرسل أي طلبات إلى الواجهات المحمية.")
+            content.addView(notice)
+            return
+        }
         val output = TextView(this).apply {
             text = "جارٍ فحص واجهات القراءة فقط..."
             textSize = 12f
