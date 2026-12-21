@@ -733,7 +733,7 @@ class MainActivity : Activity() {
                                             "/api/v1/cellular/interface/network_mode",
                                             mapOf("mode" to selectedMode)
                                         )
-                                        if (code !in 200..299) error("رفض الراوتر التغيير: HTTP $code - ${body.take(250)}")
+                                        if (code !in 200..299) error("رفض الراوتر التغيير: HTTP $code - ${formatDiagnosticResponse(body).take(250)}")
                                         val (verifyCode, verifyBody) = get("/api/v1/cellular/interface/network_mode")
                                         if (verifyCode !in 200..299) error("أُرسل الأمر لكن تعذرت قراءة التحقق: HTTP $verifyCode")
                                         val root = JSONTokener(verifyBody).nextValue()
@@ -956,7 +956,7 @@ class MainActivity : Activity() {
             scope.launch {
                 val result = withContext(Dispatchers.IO) { runCatching {
                     val (code, body) = get("/api/v1/wireless/bandsteering")
-                    if (code !in 200..299) error("HTTP $code: ${body.take(250)}")
+                    if (code !in 200..299) error("HTTP $code: ${formatDiagnosticResponse(body).take(250)}")
                     parseSteering(body)
                 } }
                 if (currentPage != "Wi-Fi") return@launch
@@ -983,7 +983,7 @@ class MainActivity : Activity() {
                                 "/api/v1/wireless/bandsteering",
                                 mapOf("enable" to desired.toString())
                             )
-                            if (code !in 200..299) error("رفض الراوتر التغيير: HTTP $code: ${body.take(250)}")
+                            if (code !in 200..299) error("رفض الراوتر التغيير: HTTP $code: ${formatDiagnosticResponse(body).take(250)}")
                             val (verifyCode, verifyBody) = get("/api/v1/wireless/bandsteering")
                             if (verifyCode !in 200..299) error("تعذرت قراءة التحقق: HTTP $verifyCode")
                             val actual = parseSteering(verifyBody)
@@ -1042,7 +1042,7 @@ class MainActivity : Activity() {
             scope.launch {
                 val report = withContext(Dispatchers.IO) { runCatching {
                     val (code, body) = get("/api/v1/cellular/access_point")
-                    if (code !in 200..299) error("HTTP $code: ${body.take(400)}")
+                    if (code !in 200..299) error("HTTP $code: ${formatDiagnosticResponse(body).take(400)}")
                     formatDiagnosticResponse(body)
                 } }
                 if (currentPage == "الإنترنت") apnResult.text =
@@ -1079,7 +1079,7 @@ class MainActivity : Activity() {
                                     "proxyPort" to portValue.toString()
                                 )
                             )
-                            if (code !in 200..299) error("HTTP $code: ${body.take(400)}")
+                            if (code !in 200..299) error("HTTP $code: ${formatDiagnosticResponse(body).take(400)}")
                             val (verifyCode, verifyBody) = get("/api/v1/cellular/access_point")
                             if (verifyCode !in 200..299) error("قبل الراوتر الطلب لكن تعذرت قراءة التحقق: HTTP $verifyCode")
                             val verifyRoot = JSONTokener(verifyBody).nextValue()
@@ -1221,7 +1221,7 @@ class MainActivity : Activity() {
 
     private fun readAclSnapshot(): AclSnapshot {
         val (code, body) = get("/api/v1/wireless/acl")
-        if (code !in 200..299) error("تعذرت قراءة ACL: HTTP $code: ${body.take(300)}")
+        if (code !in 200..299) error("تعذرت قراءة ACL: HTTP $code: ${formatDiagnosticResponse(body).take(300)}")
         val root = JSONTokener(body).nextValue()
         val first = when (root) { is JSONArray -> root.optJSONObject(0); is JSONObject -> root; else -> null }
         val aclObject = first?.optJSONObject("acl") ?: error("استجابة ACL لا تحتوي على كائن acl")
@@ -1305,7 +1305,7 @@ class MainActivity : Activity() {
             scope.launch {
                 val outcome = withContext(Dispatchers.IO) { runCatching {
                     val (code, body) = get("/api/v1/wireless/acl")
-                    if (code !in 200..299) error("HTTP $code: ${body.take(400)}")
+                    if (code !in 200..299) error("HTTP $code: ${formatDiagnosticResponse(body).take(400)}")
                     val root = JSONTokener(body).nextValue()
                     val first = if (root is JSONArray) root.optJSONObject(0) else root as? JSONObject
                     val aclObject = first?.optJSONObject("acl") ?: error("الاستجابة لا تحتوي على acl")
@@ -1427,7 +1427,7 @@ class MainActivity : Activity() {
             scope.launch {
                 val report = withContext(Dispatchers.IO) { runCatching {
                     val (code, body) = get("/api/v1/device")
-                    if (code !in 200..299) error("مسار معلومات الجهاز أعاد HTTP $code: ${body.take(250)}")
+                    if (code !in 200..299) error("مسار معلومات الجهاز أعاد HTTP $code: ${formatDiagnosticResponse(body).take(250)}")
                     val parsed = JSONTokener(body).nextValue()
                     val safeKeys = setOf("manufacturer", "manufactureroui", "modelname", "model_name", "productclass", "product_class", "hardwareversion", "hardware_version", "softwareversion", "software_version", "firmwareversion", "firmware_version", "guiversion", "gui_version", "bootloaderversion", "bootloader_version", "uptime")
                     val blocked = listOf("serial", "imei", "imsi", "iccid", "mac", "password", "token", "secret", "key", "ssid", "phone", "number", "address")
@@ -1554,7 +1554,7 @@ class MainActivity : Activity() {
                             }
                         } else {
                             routerSessionReady = false
-                            "فشل تسجيل الدخول: HTTP $code - " + body.take(300)
+                            "فشل تسجيل الدخول: HTTP $code - " + formatDiagnosticResponse(body).take(300)
                         }
                     }.getOrElse {
                         routerSessionReady = false
@@ -1591,7 +1591,7 @@ class MainActivity : Activity() {
                     if (code in 200..299) {
                         routerSessionReady = false
                         "قبل الراوتر أمر إعادة التشغيل (HTTP $code). انتظر عودة الشبكة."
-                    } else "رفض الراوتر الأمر: HTTP $code - " + body.take(300)
+                    } else "رفض الراوتر الأمر: HTTP $code - " + formatDiagnosticResponse(body).take(300)
                 }.getOrElse { "تعذر إرسال الأمر: " + it.message }
             }
             statusTextSafe(result)
@@ -1654,7 +1654,7 @@ class MainActivity : Activity() {
                         val (readCode, body) = get("/api/v1/internet_utilities/ping")
                         lastBody = body
                         if (readCode !in 200..299) {
-                            throw IllegalStateException("تعذر قراءة نتيجة Ping: HTTP $readCode - " + body.take(300))
+                            throw IllegalStateException("تعذر قراءة نتيجة Ping: HTTP $readCode - " + formatDiagnosticResponse(body).take(300))
                         }
                         val root = JSONTokener(body).nextValue()
                         val first = when (root) {
@@ -1718,7 +1718,7 @@ class MainActivity : Activity() {
                         val (readCode, body) = get("/api/v1/internet_utilities/traceroute")
                         lastBody = body
                         if (readCode !in 200..299) {
-                            throw IllegalStateException("تعذر قراءة نتيجة Traceroute: HTTP $readCode - " + body.take(300))
+                            throw IllegalStateException("تعذر قراءة نتيجة Traceroute: HTTP $readCode - " + formatDiagnosticResponse(body).take(300))
                         }
                         val root = JSONTokener(body).nextValue()
                         val first = when (root) {
