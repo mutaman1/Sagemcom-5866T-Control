@@ -876,14 +876,17 @@ class MainActivity : Activity() {
                     apnResult.text = "جارٍ إضافة ملف APN..."
                     scope.launch {
                         val message = withContext(Dispatchers.IO) { runCatching {
-                            val payload = JSONObject()
-                                .put("enable", true)
-                                .put("apn", nameValue)
-                                .put("username", userValue)
-                                .put("password", passValue)
-                                .put("proxy", proxyValue)
-                                .put("proxyPort", portValue)
-                            val (code, body) = clientPostJson("/api/v1/cellular/access_point/", payload)
+                            val (code, body) = postForm(
+                                "/api/v1/cellular/access_point/",
+                                mapOf(
+                                    "enable" to "true",
+                                    "apn" to nameValue,
+                                    "username" to userValue,
+                                    "password" to passValue,
+                                    "proxy" to proxyValue,
+                                    "proxyPort" to portValue.toString()
+                                )
+                            )
                             if (code !in 200..299) error("HTTP $code: ${body.take(400)}")
                             "قبل الراوتر إضافة ملف APN (HTTP $code). استخدم قراءة APN للتحقق من ظهوره."
                         }.getOrElse { "فشلت إضافة APN: ${it.message}" } }
