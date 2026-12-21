@@ -1641,7 +1641,7 @@ class MainActivity : Activity() {
 
         val sessionRoot = (json("/api/v1/cellular/session") as? JSONObject)?.optJSONObject("cellular")
         if (sessionRoot != null) {
-            out.append("\\nمعلومات جلسة الاتصال (حسب الحقول التي يعيدها الراوتر)\\n")
+            out.append("\nمعلومات جلسة الاتصال (حسب الحقول التي يعيدها الراوتر)\n")
             val sensitiveKeys = setOf("imei", "imsi", "iccid", "pin", "puk", "password", "token", "secret", "key")
             var shownSessionFields = 0
             fun appendSessionFields(value: Any?, prefix: String, depth: Int) {
@@ -1671,7 +1671,7 @@ class MainActivity : Activity() {
                 }
             }
             appendSessionFields(sessionRoot, "", 0)
-            if (shownSessionFields == 0) out.append("لم تُرجع الواجهة حقول جلسة قابلة للعرض.\\n")
+            if (shownSessionFields == 0) out.append("لم تُرجع الواجهة حقول جلسة قابلة للعرض.\n")
         }
 
         val lte = firstInterface(json("/api/v1/cellular/interface"))
