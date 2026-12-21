@@ -1564,7 +1564,7 @@ class MainActivity : Activity() {
                                 }
                             }
                             if (lines.size == 1) lines.add("اكتمل الاختبار، لكن الراوتر لم يُرجع تفاصيل القفزات.")
-                            return@runCatching lines.joinToString("\\n")
+                            return@runCatching lines.joinToString("\n")
                         }
                         if (state.contains("error", true) || state.contains("cancel", true)) {
                             throw IllegalStateException("انتهى Traceroute بحالة $state: " + formatResponse(body).take(700))
