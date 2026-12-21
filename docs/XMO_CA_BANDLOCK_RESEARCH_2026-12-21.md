@@ -203,3 +203,9 @@ Quectel's Linux USB driver guide lists RG501Q-EU among modules using USB product
 
 Do not add an active band-lock control to the Android app yet. Do not send modem AT commands through guessed HTTP endpoints, and do not change modem USB mode, QMI/MBIM configuration, or radio bands as an experiment: those changes can disconnect the router and may require local recovery. The next proof needed is a vendor-supported, read-only modem-management interface exposed by this exact customized 5866T firmware, or official confirmation from Sagemcom/Asiacell that such an interface is supported. The exact modem model and firmware revision should be confirmed from the router itself before applying any module-specific assumptions.
 
+### Applicability and physical AT transport clarified
+
+The same Quectel manual explicitly lists **RG501Q-EU** in its applicable-module table (section 1.1, p. 13), and states that its main UART port plus USB modem and USB AT ports support AT-command communication (section 1.7, p. 16). This makes the LTE-band preference command materially relevant **if** the router's installed module is confirmed to be RG501Q-EU and its customized firmware retains the command. It still does not identify which internal interface the Sagemcom board connects, whether the AT USB interface is enumerated/exposed by the router host, or whether Asiacell/Sagemcom's customized module firmware permits this command. Manual reference: https://forums.quectel.com/uploads/short-url/zPLkDViUu8LbszpSV2IpL13nYhx.pdf#page=14
+
+Accordingly, the best next technical checkpoint is not another guessed REST URL: it is confirming the exact module identification/revision and whether the router firmware has a supported AT transport. A read-only identity query through a vendor-supported maintenance interface would establish that; no band write should be attempted during discovery.
+
