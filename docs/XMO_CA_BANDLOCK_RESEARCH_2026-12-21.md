@@ -222,3 +222,16 @@ The public sources reviewed did not establish a supported F@st 5866T REST route 
 A public HINTControl discussion about the shared Nokia / Arcadyan / Sagemcom APIs reports that the known API endpoints did not expose preferred/required cellular-band selection; the discussion leaves discovery of a supported API unresolved. This is consistent with the exact firmware evidence in this repository: the visible legacy `BandRequested` selector belongs to disabled Backup3gLTE code and depends on legacy XMO writes, while the modern REST cellular service exposes only general network mode and related settings.
 
 For this F@st 5866T firmware, the Android app therefore must not expose a band selector that appears functional. Keep the verified `Auto` / `4G only` network-mode control clearly labelled as network technology selection, not band locking. A true band-lock feature can be added only after an actual firmware-supported write interface and accepted band values are confirmed, together with a safe rollback path.
+
+
+## Additional module-variant evidence (2026-12-21)
+
+A community discussion specifically about the F@st 5866T reports an RG501Q-EA (Qualcomm X55) module in some TPG/Vodafone-supplied units and lists these module-family capabilities: WCDMA B1/B5/B8; LTE-FDD B1/B3/B5/B7/B8/B20/B28/B32; LTE-TDD B38/B40/B41/B42/B43; and NR n1/n3/n5/n7/n8/n20/n28/n38/n40/n41/n77/n78. This is useful model-family evidence, but it is not proof that the user's Asiacell-branded / SGJy100058 unit contains that exact EA module or has every band enabled. Source: https://forums.whirlpool.net.au/thread/97xq2k13?p=187
+
+A Quectel product brochure independently lists the RG500Q-EU/RG501Q-EU/RG502Q-EU family with WCDMA B1/B5/B8, LTE-FDD B1/B3/B5/B7/B8/B20/B28/B32, LTE-TDD B38/B40/B41/B42/B43, and NR n1/n3/n5/n7/n8/n20/n28/n38/n40/n41/n77/n78. This is manufacturer-family data, not a confirmation of the exact module variant fitted to this router. Source: https://www.mouser.com/pdfDocs/Quectel_Product_Brochure_V86.pdf#page=9
+
+The app's reference catalogue now also shows n78 under NR NSA as a module-family possibility. The displayed list must not be interpreted as a verified per-device capability list. In particular, a 5866T community report mentions RG501Q-EA in some units, while the user's precise module identifier has not yet been read from the router. No n79 support is inferred.
+
+### Exact next proof required
+
+Before implementing band selection, identify the installed module and hardware revision using an official read-only status/maintenance interface or vendor documentation for this exact firmware. Do not infer the module from the generic 5866T model name, from the 5g=true feature flag, or from the bandinfo=1750 value. Even after identification, the Android app still needs a supported, authenticated transport to the modem's band configuration and a verified read-back plus rollback procedure. The modem family's AT-command capability alone does not provide that transport.
