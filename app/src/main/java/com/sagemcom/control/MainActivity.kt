@@ -1231,8 +1231,8 @@ class MainActivity : Activity() {
             setPadding(0, dp(8), 0, dp(6))
         }
         val aclList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        lateinit var readAclButton: Button
-        readAclButton = action("قراءة قواعد الحظر") {
+        var refreshAclRules: (() -> Unit)? = null
+        val readAclButton = action("قراءة قواعد الحظر") {
             if (!routerSessionReady) { aclStatus.text = "سجّل الدخول أولاً."; return@action }
             aclStatus.text = "جارٍ قراءة قواعد ACL..."
             scope.launch {
@@ -1280,7 +1280,7 @@ class MainActivity : Activity() {
                                         }.getOrElse { "فشل الحذف: ${it.message}" } }
                                         if (currentPage == "الأمان") {
                                             aclStatus.text = result
-                                            if (result.startsWith("تم حذف")) readAclButton.performClick()
+                                            if (result.startsWith("تم حذف")) refreshAclRules?.invoke()
                                         }
                                     }
                                 }.show()
@@ -1291,6 +1291,7 @@ class MainActivity : Activity() {
             }
         }
         acl.addView(readAclButton)
+        refreshAclRules = { readAclButton.performClick() }
         acl.addView(action("حظر عنوان MAC") {
             if (!routerSessionReady) { aclStatus.text = "سجّل الدخول أولاً."; return@action }
             val mac = aclMac.text.toString().trim().uppercase()
@@ -1309,7 +1310,7 @@ class MainActivity : Activity() {
                         }.getOrElse { "تعذر إكمال الحظر: ${it.message}" } }
                         if (currentPage == "الأمان") {
                             aclStatus.text = result
-                            if (result.startsWith("تم التحقق")) readAclButton.performClick()
+                            if (result.startsWith("تم التحقق")) refreshAclRules?.invoke()
                         }
                     }
                 }.show()
