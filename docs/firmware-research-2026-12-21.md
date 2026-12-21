@@ -43,3 +43,14 @@ A safe custom firmware image cannot be produced from the currently available rou
 - Vodafone Australia's support page recognizes the Sagemcom F@st 5866T and provides setup/troubleshooting guidance, but the inspected page does not publish a firmware image or manual download.
 - This is support documentation for Vodafone Australia and does not establish support or update entitlement for an Asiacell SIM / a different carrier SKU.
 - Public forum reports say the update is typically pushed by the carrier/ACS; some users report no manual update option in the web UI. These are community reports, not a guarantee for every firmware build.
+
+## Further source-level finding: a generic firmware upload flow exists
+A deeper inspection of the checked-in `config.js` and `xmo.js` changes the earlier wording: the UI source does define a generic firmware upload/update sequence, even though it also contains an ACS-only notice.
+
+- `config.js` declares `firmwareUpgrade: /api/v1/FirmwareUpgrade?requested=true` and `upload: /cgi-bin/upload_firmware.cgi`.
+- `xmo.js` implements `$.xmo.firmwareUpgrade`: it first POSTs a browser `FormData` object to the configured upload CGI, then POSTs to the configured firmware-upgrade REST route. This is source-code evidence of a generic upload flow, not proof that the route is enabled or accepts a package on this specific 5866T unit.
+- `scripts.js` routes `/firmware-update` to a maintenance controller and calls that generic function, but also contains the localized warning that updates are managed only by ACS. The UI strings mention `.gsdf` settings/import and separate generic instructions to obtain a software image from the ISP; the exact file input/template and accepted image format for this 5G build are not present in the checked-in source subset.
+- The generic route names appear in a shared Sagemcom UI configuration that also contains DOCSIS-related code. Do not infer that every declared route applies to this cellular 5866T SKU.
+
+### Updated interpretation
+There is a firmware-upload implementation in the shared web UI source, so it would be inaccurate to say that no upload path exists at all. However, we have not established that this particular router exposes or accepts that path, what signed package format it requires, or whether the ACS-only restriction blocks local updates. No request has been sent to the router and no file should be uploaded as a test. The missing verified, exact-SKU firmware image and recovery/partition information remain hard blockers for safe installation or custom firmware development.
