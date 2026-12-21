@@ -1865,7 +1865,10 @@ class MainActivity : Activity() {
             val lines = mutableListOf<String>()
             val sensitive = listOf(
                 "imei", "imsi", "iccid", "msisdn", "serial", "password",
-                "passphrase", "token", "secret", "privatekey", "pin", "puk"
+                "passphrase", "token", "secret", "privatekey", "private_key",
+                "authorization", "cookie", "csrf", "sessionid", "session_id",
+                "wifi_key", "wifikey", "adminpassword", "admin_password",
+                "pin", "puk"
             )
             fun walk(item: Any?, prefix: String, depth: Int) {
                 if (depth > 5 || lines.size >= 70) return
