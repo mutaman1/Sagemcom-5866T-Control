@@ -65,3 +65,15 @@ This split is significant but not conclusive. It suggests the older/general firm
 
 ### Safe next check
 The only useful next device-side check would be a read-only inspection of the already-rendered firmware-update page and its normal browser network log while simply opening that page (no file selection, no upload, and no POST to the firmware endpoints). This could establish whether the page is hidden, shows an ACS-only notice, or presents a local file picker on this exact build. Do not manually call `/cgi-bin/upload_firmware.cgi` or `/api/v1/FirmwareUpgrade` as a probe.
+
+
+## File-picker and package-format clarification
+A closer read of the shared UI strings and upload function gives a more precise limit:
+
+- The English `firmwareUpdateInput` string describes a `.gsdf` file as containing the desired settings for a firmware update.
+- The Polish translation describes a `.gsdf` file as containing a firmware update or a GUI update. The translations therefore do not establish whether `.gsdf` is a full system image, a settings/import container, or a GUI package on this specific 5866T build.
+- The generic `$.xmo.firmwareUpgrade` function submits the selected form as `FormData` to `/cgi-bin/upload_firmware.cgi`, then calls the configured firmware-upgrade REST action. The inspected client code does not establish server-side accepted extensions, image signature rules, board compatibility checks, or whether the local upload route is enabled on this device.
+- No extension being displayed beside the browser's file picker is not evidence that arbitrary files are accepted.
+
+### Safe conclusion
+Do not create or rename a file to `.gsdf`, `.bin`, or `.img` to try to satisfy the picker. We need an original package from the exact 5866T operator/SKU, or authoritative package-format documentation plus a verified recovery route. The next safe evidence is the visible page text around the picker and, if available, the browser's read-only network log when the page is opened; do not select a file or submit the form.
