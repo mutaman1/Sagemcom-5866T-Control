@@ -22,7 +22,8 @@ jobs:
       - name: Package complete Android source
         run: |
           zip -r Sagemcom-5866T-Control-source.zip \
-            app docs router-source README.md build.gradle.kts settings.gradle.kts gradle.properties
+            app docs router-source README.md build.gradle.kts settings.gradle.kts gradle.properties \\
+            -x 'app/build/*' 'app/.gradle/*'
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
