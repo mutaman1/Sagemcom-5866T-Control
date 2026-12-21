@@ -134,3 +134,10 @@ Do not create or rename a file to `.gsdf`, `.bin`, or `.img` to try to satisfy t
 - config.js has mobileConfiguration.enable=true but networkSearchMode.enable=false. The latter suggests the separate Auto/Manual network-search UI is feature-gated off in this build; the network-mode service still exists in the shared JavaScript.
 - This is code-level evidence that the firmware family implements GET/PUT for network mode, not proof that this exact unit accepts either PUT or exposes the UI. Safe next step is READ-ONLY GET of both endpoints in the already authenticated browser session. Do not send PUT yet. Record response status/body with secrets removed. If GET fails or returns 401/404, stop; do not repeatedly log in or probe alternative write routes.
 - For this user's exact router, no change has been applied. Do not claim SA can be enabled; the operator log's “5G SA is already disabled” line is only a logged state, and the reason/policy is unknown.
+
+## Owner-tested read-only cellular mode endpoints (2026-12-21)
+- The owner successfully GET-read /api/v1/cellular/interface/network_mode and received cellular.interface.network_mode = Auto.
+- The owner successfully GET-read /api/v1/cellular/interface/network_search_mode and received cellular.interface.network_search_mode = Auto. The two JSON objects were pasted adjacent with extra braces, but both field/value pairs are clear.
+- This confirms both read endpoints work in the authenticated session and the current reported values are Auto. No PUT/write request has been sent.
+- The source code's MobileConfigXSwanService shows PUT payload shapes `{mode: value}` and `{network_search_mode: value}`, but the exact allowed enum values were not verified against this device. Do not send guessed values.
+- These settings are general network selection modes, not band locks (B1/B3/n78) or a manual carrier-aggregation switch. Current network_mode=Auto does not prove that the active radio link is 5G; the previously observed network_type was 4G.
