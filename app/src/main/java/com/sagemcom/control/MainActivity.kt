@@ -868,7 +868,9 @@ class MainActivity : Activity() {
                         val paths = listOf("/api/v1/cellular/interface", "/api/v1/cellular/interface_5g")
                         val matches = mutableListOf<String>()
                         val failures = mutableListOf<String>()
-                        val interesting = Regex("band|earfcn|arfcn|caactive|ca_info|scc|pcc|preferredaccess|bandrequested|frequency|freq")
+                        // Read-only scan for band/CA fields plus non-sensitive modem identity metadata.
+                        // Deliberately excludes IMEI, IMSI, serial numbers, SIM identifiers, and credentials.
+                        val interesting = Regex("band|earfcn|arfcn|caactive|ca_info|scc|pcc|preferredaccess|bandrequested|frequency|freq|manufacturer|modem_model|module_model|radio_model|chipset|baseband|hardware_revision|modem_version|module_version|firmware_version")
                         paths.forEach { path ->
                             val (code, body) = get(path)
                             if (code !in 200..299) failures.add(path + ": HTTP " + code)
@@ -912,7 +914,8 @@ class MainActivity : Activity() {
                     probe.onSuccess { (found, failures, checked) ->
                         val report = buildString {
                             append("اكتمل فحص " + checked + " واجهتين: LTE و5G.\n")
-                            if (found.isEmpty()) append("لم تظهر حقول متداخلة مرتبطة بالنطاق أو CA أو التردد.\n")
+                            append("يشمل الفحص حقول النطاق وCA وبيانات تعريف المودم غير الحساسة إن كانت متاحة.\n")
+                            if (found.isEmpty()) append("لم تظهر حقول متداخلة مرتبطة بالنطاق أو CA أو التردد أو تعريف وحدة المودم.\n")
                             else {
                                 append("الحقول المطابقة (قراءة فقط):\n")
                                 found.forEach { append("• ").append(it).append('\n') }
