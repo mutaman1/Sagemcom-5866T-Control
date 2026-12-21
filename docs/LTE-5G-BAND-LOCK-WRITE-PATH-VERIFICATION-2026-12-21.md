@@ -28,3 +28,21 @@ No verified, supported write path for primary LTE band lock or NR band lock is p
 
 ## Safe next step
 Only proceed if a vendor/firmware-supported interface is identified that explicitly documents primary-modem band selection and provides a read-back/rollback method. Otherwise retain read-only diagnostics and keep band Apply disabled.
+
+## Additional external cross-check (2026-12-21)
+
+### Findings from public sources
+- The HINT Control band-lock discussion says the known shared Nokia/Arcadyan/Sagemcom API endpoints did not expose preferred/required band selection, and the maintainers had no confirmed selection API. The issue remains open. This is corroborating context, not proof about every 5866T firmware build.
+- The unofficial python-sagemcom-api project documents XPath get/set as legacy-only; its REST mode supports high-level functions but not XPath set/get. This aligns with the supplied firmware snapshot using REST mode and lacking a working legacy XMO write client.
+- Community reports about the 5866T's internal radio module conflict: some reports claim MediaTek T750, while other reports for Vodafone/TPG 5866T units claim a Quectel RG501Q-EU. These are user reports, not a verified hardware identification for this specific unit. A separate LEDE issue's Qualcomm X55 description is also user-supplied and not verified.
+- Generic Quectel/Qualcomm/MediaTek band-lock instructions found online are platform-specific. They cannot safely be adapted to this router without identifying the exact modem module, its supported command interface, and the router's authenticated transport to that module.
+
+### Updated conclusion
+No newly found source establishes a supported primary-modem LTE/NR band-lock write path for this user's SGJy100058 firmware. Do not add AT commands, guessed REST endpoints, or enable the Apply action. Existing LTE/5G status reads and bandinfo values are not evidence of a writable band-selection control.
+
+### Required evidence to proceed
+At least one of:
+1. Vendor/firmware documentation explicitly identifying a primary-modem band-selection API and its request schema; or
+2. A verified exact modem-module identity plus a documented, supported command transport exposed by this firmware, with read-back and rollback semantics.
+
+Until then, keep band selection informational/read-only and preserve the current network mode controls separately from band lock.
