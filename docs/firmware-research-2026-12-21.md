@@ -108,3 +108,11 @@ Do not create or rename a file to `.gsdf`, `.bin`, or `.img` to try to satisfy t
 - This confirms the route is reachable but, on this unit/build, the response does not disclose model name, hardware revision, SoC, bootloader version, RAM/storage, or partition layout.
 - Do not infer active 5G service from the 5g feature flag; it only indicates the feature is enabled/advertised.
 - Next safe evidence source is the router's own Device Info > General page, if present, which may display Hardware Version, Software Version, GUI Version, and uptime. Do not expose serial number, WAN/LAN MAC, IMEI, IMSI, or credentials in any shared capture.
+
+
+## Owner-provided Device Info > General screenshot (2026-12-21)
+- The router UI screenshot confirms Hardware Version 1.0, Software Version SGJy100058, and GUI Version 5.37.5. It also shows both 2.4 GHz and 5 GHz Wi-Fi radios UP with 802.11ax modes (11axg / 11axa).
+- The screenshot does not display a cellular modem/SoC model, board/platform identifier, bootloader version, RAM/storage details, partition map, or firmware package identity.
+- Sensitive serial number, MAC address, and IMEI-SV values were intentionally not copied into this report.
+- This confirms the version details already observed, but does not resolve the hardware-platform ambiguity. Community sources conflict: one Whirlpool post claims MediaTek T750; a LEDE issue requester claims Qualcomm X55/IPQ807x, while a maintainer raises Secure Boot. Neither is board-level proof for this unit.
+- Next safe evidence: inspect the Maintenance page visually only (no file selection, upload, update, reset, or configuration changes), and check whether it exposes a read-only system/firmware detail page or an ACS-only update notice. Do not probe firmware upload endpoints.
