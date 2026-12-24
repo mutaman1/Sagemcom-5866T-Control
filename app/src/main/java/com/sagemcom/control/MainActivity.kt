@@ -446,7 +446,9 @@ class MainActivity : Activity() {
                                 total += n
                             }
                             val elapsed = (System.nanoTime() - started).coerceAtLeast(1L)
-                            return total to elapsed
+                            // For uploads, measure bytes sent (request body), not the tiny response body.
+                            val transferred = if (body != null && body.contentLength() >= 0L) body.contentLength() else total
+                            return transferred to elapsed
                         }
                     }
 
