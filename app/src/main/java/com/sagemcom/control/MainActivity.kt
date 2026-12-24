@@ -2878,8 +2878,8 @@ class MainActivity : Activity() {
                 add(out, "RSRQ", clean(nr, "rsrq"), " dB")
                 add(out, "SINR", clean(nrInfo, "sinr"), " dB")
                 add(out, "PCI", nrPci)
-                add(out, "NR-ARFCN الخام", findScalar(nr, setOf("nrarfcn", "arfcn", "dl nrarfcn", "downlinkarfcn")))
-                add(out, "NR Cell ID الخام", findScalar(nr, setOf("nci", "nr_cell_id", "cellid", "gci")))
+                add(out, "NR-ARFCN الخام", findScalar(nr, setOf("nrarfcn", "arfcn", "downlinkarfcn")))
+                add(out, "NR Cell ID الخام", findScalar(nr, setOf("nci", "nrcellid", "cellid", "gci")))
                 add(out, "NR TAC الخام", findScalar(nr, setOf("tac", "trackingareacode")))
                 add(out, "BandInfo الخام", nrBand)
             }
