@@ -26,6 +26,7 @@ class MainActivity : Activity() {
     private lateinit var content: LinearLayout
     private lateinit var pageTitle: TextView
     private lateinit var statusText: TextView
+    private var routerStatusTag: TextView? = null
     private lateinit var host: EditText
     private lateinit var username: EditText
     private lateinit var password: EditText
@@ -131,13 +132,14 @@ class MainActivity : Activity() {
         header.addView(menuButton)
         header.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
         val liveTag = TextView(this).apply {
-            text = "●  ROUTER"
+            text = "●  غير مسجل"
             textSize = 10f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.rgb(14, 126, 104))
+            setTextColor(muted)
             setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = shape(Color.rgb(224, 247, 241), 18)
+            background = shape(Color.rgb(235, 240, 246), 18)
         }
+        routerStatusTag = liveTag
         header.addView(liveTag)
         main.addView(header)
 
@@ -1657,6 +1659,7 @@ class MainActivity : Activity() {
                 loginInProgress.set(false)
             }
             if (currentPage == "الاتصال") connectionResult?.text = result
+            updateRouterStatusTag()
             statusTextSafe(result)
         }
     }
@@ -1699,6 +1702,7 @@ class MainActivity : Activity() {
                     "فحص المصادقة\nHTTP " + code + "\n" + body
                 }.getOrElse { "تعذر الاتصال: " + it.message }
             }
+            updateRouterStatusTag()
             statusTextSafe(result)
             if (currentPage == "الرئيسية" && ::statusText.isInitialized) statusText.text = result
             if (currentPage == "الاتصال") connectionResult?.text = result
@@ -2366,12 +2370,26 @@ class MainActivity : Activity() {
     private fun base(): String =
         if (::host.isInitialized) host.text.toString().trim().trimEnd('/').ifBlank { "http://192.168.1.1" } else "http://192.168.1.1"
 
+    private fun updateRouterStatusTag() {
+        val tag = routerStatusTag ?: return
+        if (routerSessionReady) {
+            tag.text = "●  جلسة موثقة"
+            tag.setTextColor(Color.rgb(14, 126, 104))
+            tag.background = shape(Color.rgb(224, 247, 241), 18)
+        } else {
+            tag.text = "●  غير مسجل"
+            tag.setTextColor(muted)
+            tag.background = shape(Color.rgb(235, 240, 246), 18)
+        }
+    }
+
     // A 401 means the in-memory router session is no longer authenticated.
     // Clear stale cookies and force the UI to require a fresh, user-initiated login.
     private fun trackAuth(result: Pair<Int, String>): Pair<Int, String> {
         if (result.first == 401) {
             routerSessionReady = false
             synchronized(cookieStore) { cookieStore.clear() }
+            runOnUiThread { updateRouterStatusTag() }
         }
         return result
     }
