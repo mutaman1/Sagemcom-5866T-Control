@@ -80,6 +80,7 @@ internal object CellularDiagnosticRules {
 
     /** Device/firmware-specific mappings confirmed by this router's owner only. */
     fun localBandInfo(raw: String?): String? = when (raw?.trim()) {
+        "300" -> "B1 — LTE 2100 MHz (تفسير خاص بهذا الجهاز، وفق تأكيد المستخدم)"
         "1750" -> "B3 (تفسير خاص بهذا الجهاز)"
         "40540" -> "B41 — LTE TDD (تفسير خاص بهذا الجهاز، وفق تأكيد المستخدم)"
         else -> null
