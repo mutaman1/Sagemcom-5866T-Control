@@ -934,31 +934,12 @@ class MainActivity : Activity() {
         intro.addView(result)
         intro.addView(detailsButton)
 
-        val xmoProbeResult = TextView(this).apply {
-            text = "فحص توافق XMO القديم لم يُنفّذ بعد."
+        intro.addView(TextView(this).apply {
+            text = "واجهة XMO القديمة غير متاحة على هذا البرنامج الثابت: سبق أن أعاد المسار /cgi/json-req استجابة HTTP 404. لذلك لا يرسل التطبيق طلبات XMO ولا يحاول تنفيذ أوامر كتابة قديمة؛ يستخدم فقط واجهات REST المحلية الموثقة."
             textSize = 12f
             setTextColor(muted)
             setPadding(0, dp(8), 0, dp(4))
-        }
-        intro.addView(action("فحص توافق إضافي (للتشخيص فقط)") {
-            xmoProbeResult.text = "جارٍ إرسال طلب GET فقط إلى /cgi/json-req؛ لن يتم تسجيل دخول جديد أو تغيير إعدادات."
-            scope.launch {
-                val probe = withContext(Dispatchers.IO) { runCatching { get("/cgi/json-req") } }
-                if (currentPage == "4G / 5G") {
-                    xmoProbeResult.text = probe.fold({ (code, _) ->
-                        when (code) {
-                            404 -> "XMO legacy: HTTP 404 — المسار غير متاح على واجهة الويب الحالية."
-                            405 -> "XMO legacy: HTTP 405 — المسار معروف لكن GET غير مسموح؛ هذا لا يثبت أن XMO يعمل."
-                            400 -> "XMO legacy: HTTP 400 — المسار استجاب لكنه يتطلب طلباً بصيغة أخرى؛ لم تتم المصادقة ولم تُرسل أي عملية قراءة/كتابة."
-                            401, 403 -> "XMO legacy: HTTP $code — المسار يستجيب لكنه يتطلب صلاحية/مصادقة."
-                            in 200..299 -> "XMO legacy: HTTP $code — استجاب المسار لطلب GET، لكن هذا وحده لا يثبت دعم XPath."
-                            else -> "XMO legacy: HTTP $code — نتيجة غير حاسمة."
-                        }
-                    }, { "تعذر فحص XMO legacy: ${it.message}" })
-                }
-            }
         })
-        intro.addView(xmoProbeResult)
         content.addView(intro)
 
         val modeCard = card()
