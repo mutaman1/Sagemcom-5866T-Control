@@ -1729,13 +1729,13 @@ class MainActivity : Activity() {
 
         val access = card()
         access.addView(sectionTitle("حماية لوحة الإدارة"))
-        access.addView(fieldLabel("اسم مستخدم الإدارة"))
-        access.addView(input("admin", "admin"))
-        access.addView(fieldLabel("كلمة مرور الإدارة الجديدة"))
-        access.addView(input("كلمة مرور جديدة", "", true))
-        access.addView(fieldLabel("تأكيد كلمة المرور"))
-        access.addView(input("أعد إدخال كلمة المرور", "", true))
-        access.addView(statusLine("تغيير بيانات الإدارة", "غير مفعّل لتجنب تغيير غير قابل للاسترجاع", false))
+        access.addView(TextView(this).apply {
+            text = "تغيير اسم المستخدم أو كلمة مرور الإدارة غير مفعّل في هذا الإصدار؛ لم نثبت مسار REST آمنًا ومدعومًا لتحديث بيانات الحساب والتحقق منها. أزلنا حقول الإدخال الشكلية حتى لا توحي بأنها تحفظ التغيير."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(8), 0, dp(6))
+        })
+        access.addView(statusLine("تغيير بيانات الإدارة", "غير متاح — استخدم لوحة الراوتر الرسمية", false))
         content.addView(access)
 
         val firewall = card()
