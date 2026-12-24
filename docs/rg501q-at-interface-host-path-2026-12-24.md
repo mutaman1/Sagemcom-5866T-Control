@@ -44,3 +44,21 @@ Do not infer a usable AT port from VID:PID documentation, and do not probe arbit
 ## Evidence needed to proceed
 
 The missing decisive evidence is a **Sagemcom-supported description of how this router firmware connects to and exposes the RG501Q AT interface** (or a vendor-provided diagnostic report showing the interface and modem firmware). Quectel's generic module manual alone cannot supply that router-specific fact.
+
+
+## More precise USB enumeration reference (2026-12-25)
+
+A cross-check against Quectel's Linux USB Driver User Guide V3.2 narrows the generic USB reference for the RG501Q-EU family:
+
+- Applicable module list includes RG501Q-EU with USB VID:PID `2c7c:0800`.
+- The documented USB serial interface layout for this family includes `/dev/ttyUSB0` (DIAG), `/dev/ttyUSB1` (GNSS), `/dev/ttyUSB2` (AT command), and `/dev/ttyUSB3` (modem), alongside a network interface.
+- This is a Linux driver mapping for the Quectel module family, not a claim that these nodes exist on the Sagemcom router. The exact RG501Q suffix in the user's unit is not independently read, and Sagemcom may use PCIe, a different USB composition, or a vendor-controlled host architecture.
+- The same Quectel guide describes USB composite interfaces and the need for the corresponding host drivers. A VID:PID match alone would not prove that the AT function is exposed, accessible to the router application, or safe to share with the cellular data stack.
+
+The AT manual's `AT+QCFG="data_interface"` section also warns that switching data/diagnostic interfaces can require a reboot and that an eFuse/PCIe configuration can prevent switching back. This is explicitly excluded from discovery and must never be sent by the app.
+
+Official reference checked:
+- Quectel UMTS/LTE/5G Linux USB Driver User Guide V3.2, RG50xQ/RG501Q-EU USB interface table: https://quectel.com/content/uploads/2024/04/Quectel_UMTS_LTE_5G_Linux_USB_Driver_User_Guide_V3.2.pdf
+- Quectel RG50xQ/RM5xxQ AT Commands Manual, `AT+QCFG="data_interface"` caution: https://www.quectel.com/content/uploads/2024/02/Quectel_RG50xQRM5xxQ_Series_AT_Commands_Manual_V1.2.pdf
+
+Practical decision: the only useful Sagemcom-side proof would be a vendor-supported diagnostic report or interface specification confirming the module's USB composition/PCIe arrangement and the router service that owns the AT interface. Do not ask the Android app to scan device nodes or TCP ports; Android cannot inspect the router's host device namespace through the existing local REST proxy.
