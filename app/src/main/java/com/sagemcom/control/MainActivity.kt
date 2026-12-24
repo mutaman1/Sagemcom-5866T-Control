@@ -18,6 +18,8 @@ import org.json.JSONTokener
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
+private data class DeviceDiscoveryResult(val devices: MutableList<JSONObject>, val associationReadSucceeded: Boolean, val sourceNote: String, val arpReadSucceeded: Boolean)
+
 class MainActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val cookieStore = mutableListOf<Cookie>()
@@ -531,12 +533,16 @@ class MainActivity : Activity() {
                     devices.sortWith(compareByDescending<JSONObject> {
                         if (associationReadSucceeded) it.optBoolean("_associatedNow") else isDeviceActive(it)
                     }.thenBy { it.optString("hostname").lowercase() })
-                    Triple(devices, associationReadSucceeded, (listOf(hostsStatus, arpStatus) + associationNotes).joinToString(" • "), arpReadSucceeded)
+                    DeviceDiscoveryResult(devices, associationReadSucceeded, (listOf(hostsStatus, arpStatus) + associationNotes).joinToString(" • "), arpReadSucceeded)
                 }
             }
             if (currentPage != "الأجهزة") return@launch
             target.removeAllViews()
-            outcome.onSuccess { (devices, associationReadSucceeded, sourceNote, arpReadSucceeded) ->
+            outcome.onSuccess { discovery ->
+                val devices = discovery.devices
+                val associationReadSucceeded = discovery.associationReadSucceeded
+                val sourceNote = discovery.sourceNote
+                val arpReadSucceeded = discovery.arpReadSucceeded
                 val liveDevices = devices.filter {
                     if (associationReadSucceeded) it.optBoolean("_associatedNow") else isDeviceActive(it)
                 }
