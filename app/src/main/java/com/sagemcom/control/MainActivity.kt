@@ -2474,6 +2474,23 @@ class MainActivity : Activity() {
             out.append("لم تُرجع الواجهات المقروءة MCC أو MNC أو PLMN؛ لا يمكن حسم سبب ظهور اسم Vodafone من هذه البيانات وحدها.\n")
         }
 
+
+        // Identify the registered network from the explicit MCC/MNC pair only.
+        // 418-05 is assigned to Asiacell in Iraq; keep the raw provider label separate.
+        val normalizedMnc = mnc?.filter { it.isDigit() }?.padStart(2, '0')
+        val registeredNetwork = when {
+            mcc?.filter { it.isDigit() } == "418" && normalizedMnc == "05" -> "Asiacell (العراق)"
+            else -> null
+        }
+        add(out, "الشبكة المطابقة لرمز MCC/MNC", registeredNetwork)
+        val rawProvider = clean(providerRoot, "provider")
+        if (registeredNetwork != null && !rawProvider.isNullOrBlank() &&
+            !rawProvider.contains("asia", ignoreCase = true) &&
+            !rawProvider.contains("آسيا", ignoreCase = true)) {
+            out.append("تنبيه: اسم المشغّل النصي (").append(rawProvider)
+                .append(") لا يطابق تعريف MCC/MNC 418-05؛ اعتمد الرمز الصريح لتعريف الشبكة، واعتبر الاسم النصي حقلاً منفصلاً قد يكون تسمية Firmware أو قاعدة أسماء.\\n")
+        }
+
         // Some firmware builds expose the cellular module identity in nested
         // interface metadata. Show only non-sensitive identification fields;
         // never dump the raw response because it may contain subscriber IDs.
@@ -2532,8 +2549,14 @@ class MainActivity : Activity() {
         }
 
         out.append("\nبيانات LTE / 4G\n")
-        add(out, "حالة الواجهة", clean(lte, "status"))
-        add(out, "تفعيل الواجهة كما أرسله الراوتر", clean(lte, "enable"))
+        val lteStatus = clean(lte, "status")
+        val lteEnabled = clean(lte, "enable")
+        add(out, "حالة الواجهة", lteStatus)
+        add(out, "تفعيل الواجهة كما أرسله الراوتر", lteEnabled)
+        if (lteStatus.equals("Up", ignoreCase = true) &&
+            lteEnabled.equals("false", ignoreCase = true)) {
+            out.append("ملاحظة: الراوتر يعرض الحالة Up وحقل enable=false معاً؛ التطبيق يعرض القيمتين كما وردتا ولا يفسر enable=false وحده على أنه انقطاع، لأن دلالة الحقل تعتمد على Firmware.\\n")
+        }
         // The dedicated RSSI resources may return either an object or the
         // common one-element REST array wrapper. Search both shapes safely.
         val lteRssi = clean(lte, "rssi")
