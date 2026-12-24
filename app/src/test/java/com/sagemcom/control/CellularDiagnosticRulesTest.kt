@@ -35,6 +35,48 @@ class CellularDiagnosticRulesTest {
         )
     }
 
+
+    @Test
+    fun caEvidenceScannerFindsNestedCaAndSccFieldsWithoutInferringState() {
+        val payload = mapOf(
+            "cellular" to mapOf(
+                "network_type" to "4G",
+                "interfaces" to listOf(
+                    mapOf("BandInfo" to "1750", "SCC1BandInfo" to "40540"),
+                    mapOf("CAInfo" to "LTE_CA")
+                )
+            )
+        )
+
+        val lines = CellularDiagnosticRules.caEvidenceLines(payload, "/api/v1/cellular/interface")
+
+        assertEquals(2, lines.size)
+        assertEquals(
+            true,
+            lines.any { it.contains("SCC1BandInfo = 40540") }
+        )
+        assertEquals(
+            true,
+            lines.any { it.contains("CAInfo = LTE_CA") }
+        )
+        assertEquals(false, lines.any { it.contains("network_type") })
+    }
+
+    @Test
+    fun caEvidenceScannerHonorsEntryLimitAndDoesNotTreatContainersAsValues() {
+        val payload = mapOf(
+            "CAInfo" to mapOf("nested" to "not-a-scalar"),
+            "CaActive" to true,
+            "SCC1BandInfo" to "40540",
+            "SCC2BandInfo" to "1750"
+        )
+
+        val lines = CellularDiagnosticRules.caEvidenceLines(payload, "fixture", maxEntries = 2)
+
+        assertEquals(2, lines.size)
+        assertEquals(false, lines.any { it.contains("not-a-scalar") })
+    }
+
     @Test
     fun onlyOwnerConfirmedRouterSpecificBandInfoValuesAreMapped() {
         assertEquals("B3 (تفسير خاص بهذا الجهاز)", CellularDiagnosticRules.localBandInfo("1750"))
