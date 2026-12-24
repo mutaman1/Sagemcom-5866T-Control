@@ -48,6 +48,12 @@ class RouterApiProxyTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
+    fun rejectsCarrierGradeNatHost() {
+        val proxy = RouterApiProxy(OkHttpClient()) { "http://100.64.0.1" }
+        proxy.get("/api/v1/authenticated")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
     fun rejectsPathTraversal() {
         val proxy = RouterApiProxy(OkHttpClient()) { server.url("/").toString() }
         proxy.get("/api/v1/../login")
