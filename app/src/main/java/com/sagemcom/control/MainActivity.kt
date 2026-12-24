@@ -594,7 +594,7 @@ class MainActivity : Activity() {
             if (lastNetworkDetails.isBlank()) return@action
             showingNetworkDetails = !showingNetworkDetails
             result.text = if (showingNetworkDetails) lastNetworkDetails else friendlyNetworkSummary(lastNetworkDetails)
-            detailsButtonLabel()
+            setDetailsButtonLabel()
         }
         fun setDetailsButtonLabel() {
             detailsButton.text = if (showingNetworkDetails) "إخفاء التفاصيل" else "عرض التفاصيل"
