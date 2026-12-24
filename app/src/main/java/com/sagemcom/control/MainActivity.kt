@@ -1707,7 +1707,7 @@ class MainActivity : Activity() {
         }
         var associationReads = 0
         var stillAssociated = false
-        repeat(3) { attempt ->
+        for (attempt in 0 until 3) {
             listOf("/api/v1/wireless/assoclist24", "/api/v1/wireless/assoclist5").forEach { endpoint ->
                 runCatching {
                     val (associationCode, associationBody) = get(endpoint)
@@ -1717,7 +1717,7 @@ class MainActivity : Activity() {
                     if (containsMac(payload)) stillAssociated = true
                 }
             }
-            if (stillAssociated || associationReads > 0) return@repeat
+            if (stillAssociated || associationReads > 0) break
             if (attempt < 2) Thread.sleep(500)
         }
         val liveCheck = when {
