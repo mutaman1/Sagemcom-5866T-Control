@@ -590,7 +590,8 @@ class MainActivity : Activity() {
         }
         var lastNetworkDetails = ""
         var showingNetworkDetails = false
-        val detailsButton = action("عرض التفاصيل") {
+        lateinit var detailsButton: Button
+        detailsButton = action("عرض التفاصيل") {
             if (lastNetworkDetails.isBlank()) return@action
             showingNetworkDetails = !showingNetworkDetails
             result.text = if (showingNetworkDetails) lastNetworkDetails else friendlyNetworkSummary(lastNetworkDetails)
