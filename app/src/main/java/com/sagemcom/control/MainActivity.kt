@@ -1181,7 +1181,7 @@ class MainActivity : Activity() {
                     .firstOrNull { it.startsWith("حالة دمج الترددات:") }
                 caStatusView.text = caLine ?: "حالة CA غير متاحة في الاستجابات الحالية"
                 caStatusView.setTextColor(
-                    if (caLine?.contains("نشط (أكد الراوتر)") == true) Color.rgb(24, 130, 80)
+                    if (caLine?.substringAfter(": ")?.startsWith("نشط (أكد الراوتر)") == true) Color.rgb(24, 130, 80)
                     else Color.rgb(170, 90, 30)
                 )
             }
