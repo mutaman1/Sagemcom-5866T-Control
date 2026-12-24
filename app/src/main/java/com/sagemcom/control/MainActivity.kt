@@ -3001,11 +3001,11 @@ class MainActivity : Activity() {
             }
             .distinct()
             .take(30)
-        out.append("\\nفحص تلقائي لحقول CA/SCC الخام\\n")
+        out.append("\nفحص تلقائي لحقول CA/SCC الخام\n")
         if (discoveredCaFields.isEmpty()) {
-            out.append("لم يُعثر على حقول CA/SCC إضافية في استجابات واجهات Cellular التي قرأها التطبيق. هذا لا يعني أن CA متوقف؛ قد تكون البيانات غير مكشوفة عبر REST.\\n")
+            out.append("لم يُعثر على حقول CA/SCC إضافية في استجابات واجهات Cellular التي قرأها التطبيق. هذا لا يعني أن CA متوقف؛ قد تكون البيانات غير مكشوفة عبر REST.\n")
         } else {
-            discoveredCaFields.forEach { out.append(it).append('\\n') }
+            discoveredCaFields.forEach { out.append(it).append('\n') }
         }
         val errors = responses.filterValues { it.first !in 200..299 }
         if (errors.isNotEmpty()) {
