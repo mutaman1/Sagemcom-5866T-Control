@@ -511,12 +511,13 @@ class MainActivity : Activity() {
                 val associationReadSucceeded = discovery.associationReadSucceeded
                 val sourceNote = discovery.sourceNote
                 val liveDevices = devices.filter {
-                    if (associationReadSucceeded) it.optBoolean("_associatedNow") else isDeviceActive(it)
+                    associationReadSucceeded && it.optBoolean("_associatedNow")
                 }
                 val oldDevices = devices.filterNot { liveDevices.contains(it) }
                 val summary = card()
                 summary.addView(TextView(this@MainActivity).apply {
-                    text = "الأجهزة المكتشفة: ${devices.size}    متصلة عبر Wi-Fi الآن: ${liveDevices.size}"
+                    text = "الأجهزة المكتشفة: ${devices.size}    " +
+                        if (associationReadSucceeded) "متصلة عبر Wi-Fi الآن: ${liveDevices.size}" else "حالة الاتصال عبر Wi-Fi: غير متاحة"
                     textSize = 14f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(navy)
@@ -543,8 +544,13 @@ class MainActivity : Activity() {
                         setTextColor(navy)
                     })
                     item.addView(TextView(this@MainActivity).apply {
-                        text = (if (currentlyAssociated) "● متصل الآن" else "○ جهاز محفوظ / غير متصل") +
-                            "    •    $link" + if (band.isNotBlank()) "    •    Wi-Fi $band" else ""
+                        val connectionLabel = when {
+                            currentlyAssociated -> "● متصل الآن"
+                            associationReadSucceeded -> "○ غير مرتبط الآن"
+                            else -> "○ حالة الاتصال غير مؤكدة"
+                        }
+                        text = connectionLabel + "    •    $link" +
+                            if (band.isNotBlank()) "    •    Wi-Fi $band" else ""
                         textSize = 12f
                         setTextColor(if (currentlyAssociated) Color.rgb(24, 130, 80) else muted)
                         setPadding(0, dp(5), 0, dp(7))
@@ -606,33 +612,6 @@ class MainActivity : Activity() {
                 })
             }
         }
-    }
-
-    // Router firmware may omit an explicit "active" flag and expose only DHCP lease time.
-    private fun isDeviceActive(device: JSONObject): Boolean {
-        val active = device.opt("active")
-        if (active != null && active != JSONObject.NULL) {
-            when (active) {
-                is Boolean -> return active
-                is Number -> return active.toInt() != 0
-                is String -> when (active.trim().lowercase()) {
-                    "true", "1", "yes", "connected", "online", "active" -> return true
-                    "false", "0", "no", "disconnected", "offline", "inactive" -> return false
-                }
-            }
-        }
-
-        val status = device.optString("status", "").trim().lowercase()
-        if (status in setOf("connected", "online", "active")) return true
-        if (status in setOf("disconnected", "offline", "inactive")) return false
-
-        val leaseValue = device.opt("lease")
-        val leaseSeconds = when (leaseValue) {
-            is Number -> leaseValue.toLong()
-            is String -> leaseValue.trim().toLongOrNull()
-            else -> null
-        }
-        return leaseSeconds != null && leaseSeconds > 0L
     }
 
     private fun cellularPage() {
