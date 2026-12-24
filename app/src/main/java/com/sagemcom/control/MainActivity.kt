@@ -1187,13 +1187,13 @@ class MainActivity : Activity() {
         }
         bandLockCard.addView(bandSelectionStatus)
         bandLockCard.addView(action("تطبيق قفل الترددات") {
-            bandSelectionStatus.text = "التطبيق متوقف: لم يتم إرسال أي أمر. واجهة BandRequested أو مسار كتابة بديل غير مثبتين لهذا Firmware."
+            bandSelectionStatus.text = "التطبيق متوقف: عُثر على BandRequested كمسار XPATH قديم، لكن ميزات Backup3gLTE وnetworkSettings معطلة في لقطة Firmware، ولم يثبت أنه يعمل على هذا الراوتر."
         }.apply {
             isEnabled = false
             alpha = 0.55f
         })
         bandLockCard.addView(TextView(this).apply {
-            text = "ترميز BandInfo لهذه الوحدة وفق تأكيدك: 300=B1 و1750=B3 و40540=B41. هذه قيم قراءة وتشخيص وليست معاملات أوامر Quectel. لم يظهر الاسم BandRequested في ملف routes/config.js المتاح، كما أن قائمة cellular5g فيه تعرض مسارات القراءة وإعداد network_mode فقط. لذلك لا يجوز افتراض وجود أمر كتابة لقفل النطاق."
+            text = "ترميز BandInfo لهذه الوحدة وفق تأكيدك: 300=B1 و1750=B3 و40540=B41. هذه قيم قراءة فقط وليست معاملات أوامر Quectel. عُثر في scripts.js على XPATH قديم باسم Device/Cellular/Interfaces/Interface[@uid=1]/BandRequested بخيارات أحادية 800/1800/2600/700/2100MHz ضمن مسار Backup3gLTE، لكن config.js يعطل backup3gLTE وenableBackup3gLTE وnetworkSettings. لا يوجد إثبات أنه متاح في Firmware الحالي، كما أن 2600MHz لا يعني B41."
             textSize = 11f
             setTextColor(muted)
             setPadding(0, dp(4), 0, dp(2))
@@ -1202,7 +1202,7 @@ class MainActivity : Activity() {
 
         content.addView(infoCard(
             "نتيجة تدقيق واجهة قفل النطاق",
-            "لم نعثر على BandRequested أو مسار REST موثق لقفل LTE/NR في ملفات واجهة Sagemcom المتاحة بالمستودع. المساران network_mode وnetwork_search_mode لا يثبتان قفل نطاق. زر التطبيق يبقى معطلاً إلى أن يظهر endpoint موثق أو قناة AT مدعومة مع قراءة رجوع."
+            "عُثر على BandRequested كمسار XPATH قديم في scripts.js ضمن وحدة Backup3gLTE، لكن ميزات backup3gLTE وenableBackup3gLTE وnetworkSettings معطلة في config.js. هذا ليس endpoint REST مثبتاً للراوتر الحالي ولا يدعم اختيار B1/B3/B41 المتعدد؛ network_mode وnetwork_search_mode إعدادان مختلفان. يبقى زر التطبيق معطلاً حتى يثبت مسار كتابة حيّ وقراءة رجوع."
         ))
 
 
