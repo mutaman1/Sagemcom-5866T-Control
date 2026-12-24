@@ -2169,7 +2169,7 @@ class MainActivity : Activity() {
             output += "5G: لا توجد قراءة اتصال فعّال حالياً."
         }
         if (output.size == 1) output += "لا تتوفر قراءات كافية حالياً؛ حدّث البيانات بعد التأكد من تسجيل الدخول."
-        return output.joinToString("\\n")
+        return output.joinToString("\n")
     }
 
     private fun summarizeNetwork(responses: Map<String, Pair<Int, String>>): String {
