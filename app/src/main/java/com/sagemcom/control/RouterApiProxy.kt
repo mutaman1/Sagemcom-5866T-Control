@@ -8,6 +8,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.net.Inet6Address
+import java.net.InetAddress
 
 /**
  * Local-only HTTP proxy between the Android UI and the Sagemcom router.
@@ -35,15 +37,33 @@ internal class RouterApiProxy(
 
     private fun isLocalAddress(host: String): Boolean {
         val h = host.lowercase()
-        if (h == "localhost" || h.endsWith(".local") || h == "::1") return true
+        if (h == "localhost" || h.endsWith(".local")) return true
+
+        // HttpUrl.host is unbracketed for IPv6 literals. Do not classify a
+        // hostname such as "fc-router.example" as local merely by its prefix.
+        if (h.contains(":")) {
+            val address = runCatching { InetAddress.getByName(h) }.getOrNull()
+                as? Inet6Address ?: return false
+            val bytes = address.address
+            val first = bytes[0].toInt() and 0xff
+            val second = bytes[1].toInt() and 0xff
+            val uniqueLocal = (first and 0xfe) == 0xfc // fc00::/7
+            val linkLocal = first == 0xfe && (second and 0xc0) == 0x80 // fe80::/10
+            val loopback = bytes.dropLast(1).all { it.toInt() == 0 } &&
+                (bytes.last().toInt() and 0xff) == 1
+            return uniqueLocal || linkLocal || loopback
+        }
+
         val parts = h.split(".")
-        if (parts.size != 4) return h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80:")
+        if (parts.size != 4) return false
         val octets = parts.map { it.toIntOrNull() ?: return false }
         if (octets.any { it !in 0..255 }) return false
         return octets[0] == 10 ||
             (octets[0] == 172 && octets[1] in 16..31) ||
             (octets[0] == 192 && octets[1] == 168) ||
-            (octets[0] == 169 && octets[1] == 254)
+            (octets[0] == 169 && octets[1] == 254) ||
+            octets[0] == 127 ||
+            (octets[0] == 100 && octets[1] in 64..127)
     }
 
     private fun execute(request: Request): Pair<Int, String> {
