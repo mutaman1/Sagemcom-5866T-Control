@@ -2587,8 +2587,12 @@ class MainActivity : Activity() {
         add(out, "معرّف الخلية", clean(lteInfo, "gci"))
         val rsrpValue = lteRsrp?.toDoubleOrNull()
         val sinrValue = lteSinr?.toDoubleOrNull()
+        val rsrqValue = lteRsrq?.toDoubleOrNull()
         if (rsrpValue != null || sinrValue != null) {
             val quality = when {
+                rsrqValue != null && rsrqValue <= -15 && sinrValue != null && sinrValue >= 13 &&
+                    (rsrpValue == null || rsrpValue >= -100) ->
+                    "قوة الإشارة وSINR جيدان، لكن جودة القناة متأثرة نسبياً (RSRQ منخفض)"
                 sinrValue != null && sinrValue >= 20 && (rsrpValue == null || rsrpValue >= -90) -> "ممتازة"
                 sinrValue != null && sinrValue >= 13 && (rsrpValue == null || rsrpValue >= -100) -> "جيدة جداً"
                 sinrValue != null && sinrValue >= 5 -> "جيدة"
