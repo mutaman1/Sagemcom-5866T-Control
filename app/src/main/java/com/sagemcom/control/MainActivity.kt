@@ -1405,6 +1405,13 @@ class MainActivity : Activity() {
         apn.addView(fieldLabel("منفذ Proxy (اختياري)"))
         val apnProxyPort = input("Port", "").apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER }
         apn.addView(apnProxyPort)
+        val apnEnable = Switch(this).apply {
+            text = "تفعيل ملف APN بعد الإضافة"
+            isChecked = false
+            textSize = 13f
+            setTextColor(ink)
+        }
+        apn.addView(apnEnable)
         val apnResult = TextView(this).apply {
             text = "لم تتم قراءة ملفات APN بعد."
             textSize = 12f
@@ -1452,13 +1459,14 @@ class MainActivity : Activity() {
             val passValue = apnPass.text.toString()
             val proxyValue = apnProxy.text.toString().trim()
             val portValue = apnProxyPort.text.toString().trim().toIntOrNull() ?: 0
+            val desiredApnEnabled = apnEnable.isChecked
             if (nameValue.isBlank()) { apnResult.text = "أدخل اسم APN."; return@action }
             if (apnProxyPort.text.isNotBlank() && portValue !in 1..65535) {
                 apnResult.text = "منفذ Proxy يجب أن يكون بين 1 و65535."; return@action
             }
             android.app.AlertDialog.Builder(this)
                 .setTitle("تأكيد إضافة APN")
-                .setMessage("سيتم إضافة ملف APN باسم $nameValue. لن يتم تفعيل الملف تلقائياً.")
+                .setMessage("سيتم إضافة ملف APN باسم $nameValue بحالة ${if (desiredApnEnabled) "مفعّل" else "غير مفعّل"}.")
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("إضافة") { _, _ ->
                     apnResult.text = "جارٍ إضافة ملف APN..."
@@ -1467,7 +1475,7 @@ class MainActivity : Activity() {
                             val (code, body) = postForm(
                                 "/api/v1/cellular/access_point",
                                 mapOf(
-                                    "enable" to "true",
+                                    "enable" to desiredApnEnabled.toString(),
                                     "apn" to nameValue,
                                     "username" to userValue,
                                     "password" to passValue,
@@ -1482,11 +1490,16 @@ class MainActivity : Activity() {
                             val verifyFirst = if (verifyRoot is JSONArray) verifyRoot.optJSONObject(0) else verifyRoot as? JSONObject
                             val accessPoints = verifyFirst?.optJSONObject("cellular")?.optJSONArray("access_points")
                                 ?: error("تعذرت قراءة قائمة access_points بعد الإضافة")
-                            val found = (0 until accessPoints.length()).any { index ->
-                                accessPoints.optJSONObject(index)?.optString("apn", "")?.equals(nameValue, true) == true
+                            val savedProfile = (0 until accessPoints.length()).mapNotNull { index ->
+                                accessPoints.optJSONObject(index)
+                            }.firstOrNull { it.optString("apn", "").equals(nameValue, true) }
+                                ?: error("قبل الراوتر طلب الإضافة لكنه لم يُظهر ملف APN المطلوب عند إعادة القراءة.")
+                            val enabledRaw = savedProfile.opt("enable")?.toString()?.lowercase().orEmpty()
+                            val enabledNow = enabledRaw in setOf("1", "true", "enabled", "active")
+                            if (enabledNow != desiredApnEnabled) {
+                                error("ظهر ملف APN لكن حالة التفعيل المقروءة لا تطابق الاختيار. الحالة الخام: $enabledRaw")
                             }
-                            if (!found) error("قبل الراوتر طلب الإضافة لكنه لم يُظهر ملف APN المطلوب عند إعادة القراءة.")
-                            "تمت إضافة ملف APN والتحقق من ظهوره في القائمة. لم يتم تفعيله تلقائياً."
+                            "تمت إضافة ملف APN والتحقق من ظهوره وحالة تفعيله: ${if (enabledNow) "مفعّل" else "غير مفعّل"}."
                         }.getOrElse { "فشلت إضافة APN: ${it.message}" } }
                         if (currentPage == "الإنترنت") apnResult.text = message
                     }
