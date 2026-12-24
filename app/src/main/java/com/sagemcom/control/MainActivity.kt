@@ -65,11 +65,14 @@ class MainActivity : Activity() {
             }
     }).connectTimeout(7, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build()
 
+    private lateinit var routerProxy: RouterApiProxy
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = navy
         window.navigationBarColor = Color.WHITE
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        routerProxy = RouterApiProxy(client) { base() }
         buildShell()
         showPage("الرئيسية")
     }
@@ -2362,73 +2365,26 @@ class MainActivity : Activity() {
     private fun base(): String =
         if (::host.isInitialized) host.text.toString().trim().trimEnd('/').ifBlank { "http://192.168.1.1" } else "http://192.168.1.1"
 
-    private fun get(path: String): Pair<Int, String> {
-        val request = Request.Builder().url(base() + path)
-            .header("Accept", "application/json").get().build()
-        client.newCall(request).execute().use { response ->
-            return response.code to response.body?.string().orEmpty()
-        }
-    }
+    // All router HTTP traffic passes through the local-only API proxy.
+    private fun get(path: String): Pair<Int, String> = routerProxy.get(path)
 
-    private fun postForm(path: String, values: Map<String, String>): Pair<Int, String> {
-        val form = FormBody.Builder().apply {
-            values.forEach { (key, value) -> add(key, value) }
-        }.build()
-        val request = Request.Builder().url(base() + path)
-            .header("Accept", "application/json").post(form).build()
-        client.newCall(request).execute().use { response ->
-            return response.code to response.body?.string().orEmpty()
-        }
-    }
+    private fun postForm(path: String, values: Map<String, String>): Pair<Int, String> =
+        routerProxy.postForm(path, values)
 
-    private fun putForm(path: String, values: Map<String, String>): Pair<Int, String> {
-        val form = FormBody.Builder().apply {
-            values.forEach { (key, value) -> add(key, value) }
-        }.build()
-        val request = Request.Builder().url(base() + path)
-            .header("Accept", "application/json").put(form).build()
-        client.newCall(request).execute().use { response ->
-            return response.code to response.body?.string().orEmpty()
-        }
-    }
+    private fun putForm(path: String, values: Map<String, String>): Pair<Int, String> =
+        routerProxy.putForm(path, values)
 
-    private fun putJson(path: String, value: JSONObject): Pair<Int, String> {
-        val body = value.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-        val request = Request.Builder().url(base() + path)
-            .header("Accept", "application/json")
-            .put(body).build()
-        client.newCall(request).execute().use { response ->
-            return response.code to response.body?.string().orEmpty()
-        }
-    }
+    private fun putJson(path: String, value: JSONObject): Pair<Int, String> =
+        routerProxy.putJson(path, value)
 
-    private fun deleteRequest(path: String): Pair<Int, String> {
-        val request = Request.Builder().url(base() + path)
-            .header("Accept", "application/json")
-            .delete().build()
-        client.newCall(request).execute().use { response ->
-            return response.code to response.body?.string().orEmpty()
-        }
-    }
+    private fun deleteRequest(path: String): Pair<Int, String> =
+        routerProxy.delete(path)
 
-    private fun clientPostJson(path: String, value: JSONObject): Pair<Int, String> {
-        val body = value.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-        val request = Request.Builder().url(base() + path)
-            .header("Accept", "application/json")
-            .post(body).build()
-        client.newCall(request).execute().use { response ->
-            return response.code to response.body?.string().orEmpty()
-        }
-    }
+    private fun clientPostJson(path: String, value: JSONObject): Pair<Int, String> =
+        routerProxy.postJson(path, value)
 
-    private fun postEmpty(path: String): Pair<Int, String> {
-        val request = Request.Builder().url(base() + path)
-            .header("Accept", "application/json")
-            .post(ByteArray(0).toRequestBody(null)).build()
-        client.newCall(request).execute().use { response ->
-            return response.code to response.body?.string().orEmpty()
-        }
-    }
+    private fun postEmpty(path: String): Pair<Int, String> =
+        routerProxy.postEmpty(path)
 
     private fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
