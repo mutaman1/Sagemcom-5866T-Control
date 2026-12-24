@@ -230,7 +230,7 @@ class MainActivity : Activity() {
         val items = listOf(
             "⌂" to "الرئيسية", "⇄" to "الاتصال", "◉" to "Wi-Fi",
             "▦" to "الأجهزة", "5G" to "4G / 5G", "◎" to "الإنترنت",
-            "↯" to "اختبار السرعة", "◇" to "الأمان", "⚙" to "النظام"
+            "↯" to "اختبار السرعة", "◇" to "الأمان", "⚙" to "النظام", "⌘" to "أوامر المودم"
         )
         items.forEach { (icon, item) ->
             val entry = TextView(this).apply {
@@ -279,6 +279,7 @@ class MainActivity : Activity() {
             "الأمان" -> securityPage()
             "النظام" -> systemPage()
             "اختبار السرعة" -> speedTestPage()
+            "أوامر المودم" -> modemCommandLabPage()
         }
     }
 
@@ -1893,6 +1894,78 @@ class MainActivity : Activity() {
         firewall.addView(statusLine("WPS", "تحتاج API موثقاً", false))
         firewall.addView(statusLine("العزل بين الأجهزة", "تحتاج API موثقاً", false))
         content.addView(firewall)
+    }
+
+    private fun modemCommandLabPage() {
+        content.addView(sectionTitle("مختبر أوامر Quectel RG501Q"))
+        val warning = card()
+        warning.addView(TextView(this).apply {
+            text = "وضع تجريبي آمن — هذه أمثلة للمراجعة والنسخ فقط. التطبيق لا يرسل أوامر AT إلى الراوتر، لأن مسار AT بين مودم RG501Q ومعالج Sagemcom لم يُثبت بعد."
+            textSize = 13f
+            setTextColor(Color.rgb(145, 74, 18))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = shape(Color.rgb(255, 244, 224), 14)
+        })
+        warning.addView(statusLine("واجهة AT", "غير مثبتة على هذا البرنامج الثابت", false))
+        warning.addView(statusLine("إرسال الأوامر", "معطّل — لا يوجد اتصال AT موثوق", false))
+        content.addView(warning)
+
+        fun commandCard(title: String, command: String, note: String, copyAllowed: Boolean) {
+            val panel = card()
+            panel.addView(sectionTitle(title))
+            panel.addView(TextView(this).apply {
+                text = command
+                textSize = 14f
+                typeface = Typeface.MONOSPACE
+                setTextColor(ink)
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = shape(pale, 10)
+            })
+            panel.addView(TextView(this).apply {
+                text = note
+                textSize = 12f
+                setTextColor(muted)
+                setPadding(0, dp(7), 0, dp(5))
+            })
+            val copy = action(if (copyAllowed) "نسخ المثال" else "غير قابل للنسخ — أمر تغييري") {
+                if (!copyAllowed) return@action
+                val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Quectel AT example", command))
+            }
+            copy.isEnabled = copyAllowed
+            panel.addView(copy)
+            content.addView(panel)
+        }
+
+        content.addView(sectionTitle("أمثلة قراءة — غير منفّذة"))
+        commandCard("اختبار استجابة AT", "AT", "أمر أساسي شائع، لكنه لن يعمل ما لم نحدد منفذ AT الصحيح أولاً.", true)
+        commandCard("معلومات المودم", "ATI", "يعرض هوية الوحدة إذا كان الأمر مدعوماً في إصدار Firmware والمنفذ المختار.", true)
+        commandCard("إصدار البرنامج الثابت", "AT+CGMR", "قراءة إصدار المودم؛ لا يثبت وحده نوع واجهة الاتصال.", true)
+        commandCard("معلومات الشبكة", "AT+QNWINFO", "أمر Quectel شائع لقراءة تقنية الراديو والنطاق؛ دعم الصيغة يعتمد على Firmware.", true)
+        commandCard("خلية الخدمة", "AT+QENG=\"servingcell\"", "قد يعرض معلومات LTE/NR والخلية؛ صيغة الاستجابة والحقول تختلف حسب إصدار المودم.", true)
+        commandCard("معلومات تجميع الحوامل", "AT+QCAINFO", "للقراءة فقط عند دعمه؛ لا نعتبره دليلاً على CA إلا إذا أعاد بيانات حوامل ثانوية فعلية.", true)
+
+        content.addView(sectionTitle("أوامر تغيير النطاق — محجوبة"))
+        commandCard("قفل نطاقات LTE", "AT+QNWPREFCFG=\"lte_band\",<value>", "قالب توضيحي غير مكتمل. لا تنسخه ولا تنفذه: القيم والترميز والصيغة تعتمد على إصدار RG501Q والمنطقة والبرنامج الثابت.", false)
+        commandCard("قفل نطاقات NR", "AT+QNWPREFCFG=\"nr5g_band\",<value>", "قالب توضيحي غير مكتمل. لم نثبت دعم الأمر أو القيم المقبولة أو طريقة الاسترجاع على هذا الراوتر.", false)
+        commandCard("قفل الخلية / التردد", "AT+QNWLOCK=...", "صيغة متغيرة وحساسة؛ قد تفقد الاتصال. لا توجد آلية تنفيذ أو تحقق أو تراجع موثقة لهذا الجهاز.", false)
+
+        val footer = card()
+        footer.addView(sectionTitle("ما يلزم قبل تفعيل التنفيذ"))
+        listOf(
+            "تحديد منفذ AT الذي يمرره الراوتر فعلياً إلى المعالج.",
+            "قراءة إصدار Firmware الدقيق وتأكيد مجموعة الأوامر المدعومة.",
+            "اختبار أوامر القراءة فقط وتسجيل استجاباتها دون أسرار.",
+            "توثيق القيم الحالية والنسخ الاحتياطي وخطة استرجاع قبل أي تغيير."
+        ).forEachIndexed { index, item ->
+            footer.addView(TextView(this).apply {
+                text = "${index + 1}. $item"
+                textSize = 12f
+                setTextColor(ink)
+                setPadding(0, dp(5), 0, dp(5))
+            })
+        }
+        content.addView(footer)
     }
 
     private fun systemPage() {
