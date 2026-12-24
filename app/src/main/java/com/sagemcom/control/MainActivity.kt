@@ -991,8 +991,12 @@ class MainActivity : Activity() {
         }
         modeCard.addView(action("قراءة أوضاع الشبكة الحالية") {
             if (!routerSessionReady) {
+                loadedNetworkMode = null
                 modeStatus.text = "سجّل الدخول إلى الراوتر أولاً."
             } else {
+                // Never treat a missing or unfamiliar router value as Auto.
+                // A fresh, validated read is required before the save action can run.
+                loadedNetworkMode = null
                 modeStatus.text = "جارٍ قراءة الإعدادات..."
                 scope.launch {
                     val result = withContext(Dispatchers.IO) {
@@ -1004,26 +1008,35 @@ class MainActivity : Activity() {
                             }
                             val modeRoot = JSONTokener(modeBody).nextValue()
                             val searchRoot = JSONTokener(searchBody).nextValue()
-                            val mode = when (modeRoot) {
-                                is JSONObject -> modeRoot.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_mode", "Auto")
-                                is JSONArray -> modeRoot.optJSONObject(0)?.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_mode", "Auto")
-                                else -> "Auto"
-                            } ?: "Auto"
-                            val search = when (searchRoot) {
-                                is JSONObject -> searchRoot.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_search_mode", "Auto")
-                                is JSONArray -> searchRoot.optJSONObject(0)?.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_search_mode", "Auto")
-                                else -> "Auto"
-                            } ?: "Auto"
+                            val modeRaw = when (modeRoot) {
+                                is JSONObject -> modeRoot.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_mode")
+                                is JSONArray -> modeRoot.optJSONObject(0)?.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_mode")
+                                else -> null
+                            }?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+                                ?: error("استجابة الراوتر لا تحتوي على network_mode صريح.")
+                            val searchRaw = when (searchRoot) {
+                                is JSONObject -> searchRoot.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_search_mode")
+                                is JSONArray -> searchRoot.optJSONObject(0)?.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_search_mode")
+                                else -> null
+                            }?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+                                ?: error("استجابة الراوتر لا تحتوي على network_search_mode صريح.")
+                            val mode = modeRaw.takeIf { it in networkModeOptions }
+                                ?: error("قيمة network_mode غير معروفة لهذا التطبيق: $modeRaw")
+                            val search = searchRaw.takeIf { it in searchModeOptions }
+                                ?: error("قيمة network_search_mode غير معروفة لهذا التطبيق: $searchRaw")
                             mode to search
                         }
                     }
                     if (currentPage == "4G / 5G") {
                         result.onSuccess { (mode, search) ->
                             loadedNetworkMode = mode
-                            networkModeSpinner.setSelection(networkModeOptions.indexOf(mode).coerceAtLeast(0))
-                            searchModeSpinner.setSelection(searchModeOptions.indexOf(search).coerceAtLeast(0))
-                            modeStatus.text = "القيم الحالية: network_mode=$mode | network_search_mode=$search (قراءة فقط)"
-                        }.onFailure { modeStatus.text = "تعذر القراءة: ${it.message}" }
+                            networkModeSpinner.setSelection(networkModeOptions.indexOf(mode))
+                            searchModeSpinner.setSelection(searchModeOptions.indexOf(search))
+                            modeStatus.text = "القيم المقروءة والمؤكدة: network_mode=$mode | network_search_mode=$search (قراءة)"
+                        }.onFailure {
+                            loadedNetworkMode = null
+                            modeStatus.text = "تعذر تأكيد الإعدادات؛ الحفظ متوقف: ${it.message}"
+                        }
                     }
                 }
             }
