@@ -965,7 +965,7 @@ class MainActivity : Activity() {
             setTextColor(ink)
             setPadding(0, dp(8), 0, dp(8))
         })
-        ca.addView(statusLine("مراقبة CA", "قراءة حالة التجميع والخلايا الثانوية من بيانات المودم", true))
+        ca.addView(statusLine("حالة CA", "غير محددة — الراوتر لم يُرجع حقولاً صريحة بعد", false))
         ca.addView(action("فحص تجميع الترددات والخلايا الثانوية") {
             probeRouterApis("نتائج فحص CA وPCC وSCC", listOf(
                 "/api/v1/device/features",
