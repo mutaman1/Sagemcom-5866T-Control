@@ -65,12 +65,15 @@ internal class RouterApiProxy(
         if (parts.size != 4) return false
         val octets = parts.map { it.toIntOrNull() ?: return false }
         if (octets.any { it !in 0..255 }) return false
+
+        // Accept RFC1918 private LAN, IPv4 link-local, and loopback only.
+        // 100.64.0.0/10 is carrier-grade NAT space, not a private LAN range:
+        // it can route beyond the user's local router and must not be trusted.
         return octets[0] == 10 ||
             (octets[0] == 172 && octets[1] in 16..31) ||
             (octets[0] == 192 && octets[1] == 168) ||
             (octets[0] == 169 && octets[1] == 254) ||
-            octets[0] == 127 ||
-            (octets[0] == 100 && octets[1] in 64..127)
+            octets[0] == 127
     }
 
     private fun execute(request: Request): Pair<Int, String> {
