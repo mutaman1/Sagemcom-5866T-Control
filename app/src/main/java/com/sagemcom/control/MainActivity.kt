@@ -2991,6 +2991,22 @@ class MainActivity : Activity() {
         if (ca == null && scc1 == null && scc2 == null) {
             out.append("لا تتوفر حالياً حقول CaActive أو SCC في استجابة REST؛ لا يمكن تأكيد تشغيل CA أو إيقافه، ولا يجوز استنتاجه من دعم 5G أو BandInfo الأساسي.\n")
         }
+
+        val discoveredCaFields = responses.entries
+            .filter { it.key.startsWith("/api/v1/cellular/") && it.value.first in 200..299 }
+            .flatMap { (path, pair) ->
+                runCatching {
+                    CellularDiagnosticRules.caEvidenceLines(JSONTokener(pair.second).nextValue(), path)
+                }.getOrDefault(emptyList())
+            }
+            .distinct()
+            .take(30)
+        out.append("\\nفحص تلقائي لحقول CA/SCC الخام\\n")
+        if (discoveredCaFields.isEmpty()) {
+            out.append("لم يُعثر على حقول CA/SCC إضافية في استجابات واجهات Cellular التي قرأها التطبيق. هذا لا يعني أن CA متوقف؛ قد تكون البيانات غير مكشوفة عبر REST.\\n")
+        } else {
+            discoveredCaFields.forEach { out.append(it).append('\\n') }
+        }
         val errors = responses.filterValues { it.first !in 200..299 }
         if (errors.isNotEmpty()) {
             out.append("\nواجهات لم تُقرأ بنجاح\n")
