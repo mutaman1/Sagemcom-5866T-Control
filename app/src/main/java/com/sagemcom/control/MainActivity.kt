@@ -402,11 +402,58 @@ class MainActivity : Activity() {
         panel.addView(runButton)
         content.addView(panel)
         content.addView(TextView(this).apply {
-            text = "ملاحظة: الاختبار يستخدم كمية بيانات تقريبية تصل إلى عدة ميغابايت للتنزيل والرفع. لا يعمل كاختبار داخلي للراوتر ولا يتجاوز حدود الباقة."
+            text = "ملاحظة: الاختبار يستهلك نحو 6 MB في كل جولة. زمن الاستجابة هنا HTTP وليس ICMP Ping. القياس من الهاتف ولا يتجاوز حدود الباقة."
             textSize = 11f
             setTextColor(muted)
             setPadding(dp(4), dp(2), dp(4), dp(12))
         })
+        val historyPanel = card()
+        addSpeedTestHistory(historyPanel)
+        content.addView(historyPanel)
+    }
+
+    private fun saveSpeedTest(downloadMbps: Double, uploadMbps: Double, latencyMs: Long) {
+        val prefs = getSharedPreferences("speed_test_history", MODE_PRIVATE)
+        val history = runCatching { JSONArray(prefs.getString("records", "[]")) }.getOrElse { JSONArray() }
+        history.put(JSONObject().apply {
+            put("timestamp", System.currentTimeMillis())
+            put("downloadMbps", downloadMbps)
+            put("uploadMbps", uploadMbps)
+            put("httpLatencyMs", latencyMs)
+        })
+        val trimmed = JSONArray()
+        val start = (history.length() - 20).coerceAtLeast(0)
+        for (i in start until history.length()) trimmed.put(history.getJSONObject(i))
+        prefs.edit().putString("records", trimmed.toString()).apply()
+    }
+
+    private fun addSpeedTestHistory(target: LinearLayout) {
+        val prefs = getSharedPreferences("speed_test_history", MODE_PRIVATE)
+        val history = runCatching { JSONArray(prefs.getString("records", "[]")) }.getOrElse { JSONArray() }
+        target.addView(sectionTitle("آخر نتائج القياس"))
+        if (history.length() == 0) {
+            target.addView(TextView(this).apply {
+                text = "لا توجد نتائج محفوظة بعد."
+                textSize = 12f
+                setTextColor(muted)
+                setPadding(0, dp(6), 0, dp(8))
+            })
+            return
+        }
+        for (i in history.length() - 1 downTo 0) {
+            val item = history.optJSONObject(i) ?: continue
+            val date = java.text.DateFormat.getDateTimeInstance(
+                java.text.DateFormat.SHORT, java.text.DateFormat.SHORT
+            ).format(java.util.Date(item.optLong("timestamp")))
+            target.addView(TextView(this).apply {
+                text = "${date} | ↓ %.2f Mbps | ↑ %.2f Mbps | HTTP %d ms".format(
+                    item.optDouble("downloadMbps"), item.optDouble("uploadMbps"), item.optLong("httpLatencyMs")
+                )
+                textSize = 12f
+                setTextColor(ink)
+                setPadding(0, dp(8), 0, dp(8))
+            })
+        }
     }
 
     private val speedTestRunning = AtomicBoolean(false)
@@ -415,7 +462,7 @@ class MainActivity : Activity() {
         if (!speedTestRunning.compareAndSet(false, true)) return
         download.text = "التنزيل: جارٍ القياس…"
         upload.text = "الرفع: جارٍ القياس…"
-        latency.text = "Ping: جارٍ القياس…"
+        latency.text = "زمن استجابة HTTP: جارٍ القياس…"
         detail.text = "الاتصال بخادم القياس"
         scope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -471,12 +518,13 @@ class MainActivity : Activity() {
             result.onSuccess { values ->
                 download.text = "التنزيل: %.2f Mbps".format(values.first)
                 upload.text = "الرفع: %.2f Mbps".format(values.second)
-                latency.text = "Ping تقريبي: ${values.third} ms"
+                latency.text = "متوسط استجابة HTTP: ${values.third} ms"
                 detail.text = "اكتمل الاختبار عبر Cloudflare. أعده مرتين أو ثلاثاً للمقارنة."
+                saveSpeedTest(values.first, values.second, values.third)
             }.onFailure { error ->
                 download.text = "التنزيل: —"
                 upload.text = "الرفع: —"
-                latency.text = "Ping: —"
+                latency.text = "زمن استجابة HTTP: —"
                 detail.text = "تعذر الاختبار: ${error.message ?: "خطأ اتصال"}"
             }
             speedTestRunning.set(false)
