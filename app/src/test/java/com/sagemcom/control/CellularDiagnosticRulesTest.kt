@@ -45,8 +45,6 @@ class CellularDiagnosticRulesTest {
         assertNull(CellularDiagnosticRules.localBandInfo("17500"))
         assertNull(CellularDiagnosticRules.localBandInfo(null))
     }
-}
-
 
     @Test
     fun caEvidenceScannerFindsNestedCaAndSccFieldsWithoutClaimingState() {
@@ -68,3 +66,4 @@ class CellularDiagnosticRulesTest {
         val lines = CellularDiagnosticRules.caEvidenceLines(payload, "cellular")
         assertEquals(0, lines.size)
     }
+}
