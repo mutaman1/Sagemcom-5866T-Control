@@ -1146,6 +1146,48 @@ class MainActivity : Activity() {
         })
         content.addView(bands)
 
+        // Band selection is intentionally informational until a verified
+        // write transport for this router firmware is available.
+        val bandLockCard = card()
+        bandLockCard.addView(sectionTitle("اختيار نطاق LTE المفضّل"))
+        bandLockCard.addView(TextView(this).apply {
+            text = "اختر النطاق الذي تريد استخدامه لاحقاً. الاختيارات هنا تحفظ كتفضيل داخل الشاشة فقط؛ لا ترسل أي أمر إلى المودم ولا تغيّر اتصال الراوتر."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(6), 0, dp(8))
+        })
+        val bandChoices = arrayOf(
+            "Auto — اختيار الشبكة تلقائياً",
+            "B3 — LTE 1800 MHz (BandInfo الخام 1750)",
+            "B41 — LTE 2500 MHz TDD (BandInfo الخام 40540)"
+        )
+        val bandChoice = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, bandChoices)
+            isEnabled = true
+        }
+        bandLockCard.addView(fieldLabel("النطاق المطلوب"))
+        bandLockCard.addView(bandChoice)
+        val bandLockStatus = TextView(this).apply {
+            text = "التحكم الفعلي غير متاح بعد — لم يتم إرسال أي تغيير."
+            textSize = 12f
+            setTextColor(Color.rgb(170, 90, 30))
+            setPadding(0, dp(8), 0, dp(6))
+        }
+        bandLockCard.addView(action("تطبيق قفل التردد") {
+            bandLockStatus.text = "التطبيق الفعلي متوقف للحماية: لا توجد حتى الآن قناة كتابة موثقة لقفل B3/B41 على Firmware هذا الراوتر."
+        }.apply {
+            isEnabled = false
+            alpha = 0.55f
+        })
+        bandLockCard.addView(bandLockStatus)
+        bandLockCard.addView(TextView(this).apply {
+            text = "ملاحظة: Auto يعني عدم طلب قفل نطاق محدد. B3 وB41 مدرجان وفق ترميز هذا الراوتر الذي أكدته أنت؛ ظهور الخيار لا يثبت أن الشبكة توفره حالياً. لن يُفعّل زر التطبيق حتى يتم إثبات واجهة كتابة متوافقة وخطة رجوع آمنة."
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(0, dp(4), 0, dp(2))
+        })
+        content.addView(bandLockCard)
+
         content.addView(infoCard(
             "قفل نطاق LTE / 5G غير متاح على هذا الإصدار",
             "لم يثبت وجود أمر كتابة متوافق مع Firmware SGJy100058 لقفل نطاق مثل B3. لا يعرض التطبيق مربعات اختيار شكلية ولا يرسل أوامر تخمينية. وضع 4G only يحدد تقنية الاتصال فقط، ولا يثبت قفل نطاق محدد."
