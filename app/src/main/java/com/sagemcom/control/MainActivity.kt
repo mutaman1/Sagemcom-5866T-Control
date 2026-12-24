@@ -1960,9 +1960,20 @@ class MainActivity : Activity() {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val (code, body) = get("/api/v1/authenticated")
-                    "فحص المصادقة\nHTTP " + code + "\n" + body
-                }.getOrElse { "تعذر الاتصال: " + it.message }
+                    // The authentication endpoint is used only as a reachability/auth
+                    // signal. Never print its raw response into the UI or diagnostic log.
+                    val (code, _) = get("/api/v1/authenticated")
+                    when (code) {
+                        in 200..299 -> if (routerSessionReady) {
+                            "الراوتر متصل. جلسة الإدارة موثقة حالياً (HTTP $code)."
+                        } else {
+                            "الراوتر يستجيب (HTTP $code)، لكن التطبيق لم يثبت جلسة إدارة. سجّل الدخول يدوياً قبل استخدام أوامر الإدارة."
+                        }
+                        401 -> "الراوتر متصل، لكن الجلسة غير مصادق عليها (HTTP 401). سجّل الدخول من قسم الاتصال."
+                        429 -> "الراوتر متصل، لكنه يقيّد الطلبات مؤقتاً (HTTP 429). أوقف المحاولات وانتظر."
+                        else -> "وصل التطبيق إلى الراوتر، لكن فحص المصادقة أعاد HTTP $code."
+                    }
+                }.getOrElse { "تعذر الاتصال بالراوتر: " + (it.message ?: "خطأ شبكة غير معروف") }
             }
             updateRouterStatusTag()
             statusTextSafe(result)
