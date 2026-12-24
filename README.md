@@ -37,7 +37,7 @@
 
 ## البناء والتنزيل
 
-يُنشئ GitHub Actions نسخة **Debug APK** وحزمة **Source ZIP** عند كل تحديث للفرع `main`. لا تستخدم Artifact من عملية بناء قديمة على أنه أحدث نسخة؛ اختر أحدث عملية ناجحة من صفحة Actions:
+يُنشئ GitHub Actions نسخة **Debug APK** وحزمة **Source ZIP** عند كل تحديث `push` إلى الفرعين `main` و`feature/local-proxy-hardening`، وكذلك عند طلب السحب إلى `main` أو التشغيل اليدوي. لا تستخدم Artifact من عملية بناء قديمة على أنه أحدث نسخة؛ اختر أحدث عملية ناجحة من صفحة Actions:
 
 [فتح عمليات البناء](https://github.com/mutaman1/Sagemcom-5866T-Control/actions)
 
