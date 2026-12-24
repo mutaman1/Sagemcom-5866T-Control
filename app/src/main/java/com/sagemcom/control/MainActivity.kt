@@ -1954,32 +1954,61 @@ class MainActivity : Activity() {
             return
         }
         val output = TextView(this).apply {
-            text = "جارٍ فحص واجهات القراءة فقط..."
-            textSize = 12f
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            visibility = View.GONE
+        }
+        val detailsButton = Button(this).apply {
+            text = "عرض التفاصيل التقنية"
+            isAllCaps = false
+            visibility = View.GONE
+        }
+        val summary = TextView(this).apply {
+            text = "جارٍ فحص الراوتر..."
+            textSize = 13f
             setTextColor(ink)
-            setPadding(dp(10), dp(12), dp(10), dp(12))
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        detailsButton.setOnClickListener {
+            val show = output.visibility != View.VISIBLE
+            output.visibility = if (show) View.VISIBLE else View.GONE
+            detailsButton.text = if (show) "إخفاء التفاصيل التقنية" else "عرض التفاصيل التقنية"
         }
         val panel = card().apply {
             addView(sectionTitle(title))
+            addView(summary)
+            addView(detailsButton)
             addView(output)
         }
         content.addView(panel)
         scope.launch {
-            val report = withContext(Dispatchers.IO) {
-                buildString {
-                    paths.forEach { path ->
-                        append("\n--- ").append(path).append(" ---\n")
-                        try {
-                            val (code, body) = get(path)
-                            append("HTTP ").append(code).append("\n")
-                            append(formatDiagnosticResponse(body).take(1400)).append("\n")
-                        } catch (error: Exception) {
-                            append("خطأ اتصال: ").append(error.message).append("\n")
-                        }
+            val results = withContext(Dispatchers.IO) {
+                paths.map { path ->
+                    path to runCatching { get(path) }
+                }
+            }
+            val report = buildString {
+                results.forEach { (path, result) ->
+                    append("\n--- ").append(path).append(" ---\n")
+                    result.onSuccess { (code, body) ->
+                        append("HTTP ").append(code).append("\n")
+                        append(formatDiagnosticResponse(body).take(1400)).append("\n")
+                    }.onFailure { error ->
+                        append("خطأ اتصال: ").append(error.message ?: "غير معروف").append("\n")
                     }
                 }
             }
+            val successful = results.count { (_, result) -> result.getOrNull()?.first in 200..299 }
+            summary.text = if (successful == results.size) {
+                "اكتمل الفحص بنجاح."
+            } else if (successful > 0) {
+                "اكتمل الفحص جزئياً. بعض المعلومات غير متاحة حالياً."
+            } else {
+                "تعذر الحصول على البيانات. تحقق من اتصال الراوتر."
+            }
             output.text = report
+            detailsButton.visibility = View.VISIBLE
         }
     }
 
