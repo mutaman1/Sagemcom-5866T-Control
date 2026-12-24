@@ -1829,10 +1829,22 @@ class MainActivity : Activity() {
             setTextColor(muted)
             setPadding(0, dp(6), 0, dp(10))
         })
-        val savedHost = if (::host.isInitialized) host.text.toString() else "http://192.168.1.1"
+        // Remember only the router address. Never persist the username, password,
+        // authentication cookies, or other router credentials.
+        val rememberedHost = getSharedPreferences("router_connection", MODE_PRIVATE)
+            .getString("host", "http://192.168.1.1").orEmpty()
+        val savedHost = if (::host.isInitialized) host.text.toString() else rememberedHost
         val savedUsername = if (::username.isInitialized) username.text.toString() else "admin"
         val savedPassword = if (::password.isInitialized) password.text.toString() else ""
         host = input("عنوان الراوتر", savedHost)
+        host.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                getSharedPreferences("router_connection", MODE_PRIVATE).edit()
+                    .putString("host", s?.toString()?.trim().orEmpty()).apply()
+            }
+        })
         username = input("اسم المستخدم", savedUsername)
         password = input("كلمة المرور", savedPassword, true)
         settings.addView(host)
