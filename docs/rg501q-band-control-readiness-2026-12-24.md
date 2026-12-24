@@ -78,3 +78,18 @@ Evidence reviewed:
 No Sagemcom-side AT bridge, host device path, USB/PCIe wiring, or supported service endpoint has been verified. Therefore the app's band selector remains informational and the Apply/Lock action remains disabled. Do not infer a working bridge from the Quectel module manual, USB VID/PID, successful router REST reads, or the Android phone's Wi-Fi connection.
 
 The user's router-specific BandInfo mappings are recorded as 300 = B1, 1750 = B3, and 40540 = B41; these are readback mappings only and must not be inserted as values into the Quectel AT write syntax.
+
+
+## Sagemcom GUI route audit (2026-12-25)
+
+Inspected the repository's available `router-source/config.js`, `router-source/xmo.js`, `router-source/cellular_hits.txt`, and the Android cellular page implementation.
+
+Findings:
+
+- No `BandRequested` identifier was found in the available `config.js` route/config snapshot.
+- The `cellular5g` route map exposes read paths for network type, LTE/5G interfaces, RSSI, session, provider, APN, and the `network_search_mode` / `network_mode` resources. It does not list a band-selection or LTE/NR band-lock resource.
+- The Android app's existing `network_mode` PUT is separate from band selection and must not be described as band locking.
+- The app now presents multi-select preparation for B1/B3/B41 with the user-confirmed local BandInfo readback mappings: 300/B1, 1750/B3, 40540/B41. The Apply control intentionally remains disabled; no modem or router write is attempted.
+- This is a bounded audit of the firmware source snapshot stored in this repository, not proof that every hidden/vendor-only firmware service is absent. A runtime write endpoint must be demonstrated by an official UI action or documented API request/response before integration.
+
+Next evidence that can be collected using only the router page/app: inspect the browser Network log while opening any built-in Mobile Configuration / Cellular settings page and changing only a harmless UI selection that has not yet been saved. Record request method, exact path, request body field names, and response status. Do not press Save/Apply for a band-related setting unless the router's own UI clearly documents the setting and a restore path is available. Redact cookies, authorization headers, tokens, IMEI, IMSI, and phone numbers before sharing logs.
