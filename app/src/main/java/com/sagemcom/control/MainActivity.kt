@@ -2278,6 +2278,12 @@ class MainActivity : Activity() {
             add(out, "نطاق LTE المحسوب من EARFCN الصريح", lteBandFromEarfcn(reportedEarfcn) ?: "خارج جدول النطاقات المضمّن")
         }
         add(out, "BandInfo الخام (غير مفكك)", clean(lteInfo, "bandinfo") ?: clean(lte, "bandinfo"))
+        val rawBandInfo = clean(lteInfo, "bandinfo") ?: clean(lte, "bandinfo")
+        // Unit-specific mapping confirmed by this router's owner; do not generalize
+        // this raw firmware encoding to other Sagemcom models or firmware builds.
+        if (rawBandInfo == "1750") {
+            add(out, "النطاق وفق ترميز هذا الراوتر المؤكد", "B3 (تفسير خاص بهذا الجهاز)")
+        }
         add(out, "عرض الرفع الخام (الوحدة غير مؤكدة)", clean(lteInfo, "ui_bandwidth"))
         add(out, "عرض التنزيل الخام (الوحدة غير مؤكدة)", clean(lteInfo, "di_bandwidth"))
         add(out, "معرّف الخلية", clean(lteInfo, "gci"))
