@@ -816,8 +816,10 @@ class MainActivity : Activity() {
                         textSize = 12f
                         setTextColor(ink)
                     })
-                    val normalizedMac = mac.trim().uppercase()
-                    if (band.isNotBlank() && Regex("^[0-9A-F]{2}(:[0-9A-F]{2}){5}$").matches(normalizedMac)) {
+                    val normalizedMac = MacAddress.normalizeUnicast(mac)
+                    // A missing Wi-Fi band label must not hide the block action.
+                    // Only offer the shortcut for devices confirmed associated now.
+                    if (currentlyAssociated && normalizedMac != null) {
                         item.addView(action("حظر هذا الجهاز عبر Wi-Fi") {
                             pendingAclMac = normalizedMac
                             pendingAclDeviceName = name
@@ -1556,7 +1558,8 @@ class MainActivity : Activity() {
     }
 
     private fun blockMacOnRouter(macInput: String, deviceName: String): String {
-        val mac = macInput.trim().uppercase()
+        val mac = MacAddress.normalizeUnicast(macInput)
+            ?: error("عنوان MAC غير صالح أو ليس عنوان جهاز unicast. أدخل عنواناً بصيغة AA:BB:CC:DD:EE:FF.")
         val before = readAclSnapshot()
         if (before.mode == 1) error("فلترة MAC تعمل حالياً بوضع WHITELIST (السماح للقائمة فقط). لم أغيّر الوضع حتى لا أعكس سياسة الوصول. غيّر الوضع يدوياً إلى DISABLED من لوحة الراوتر ثم أعد المحاولة.")
         if (before.mode != 0 && before.mode != -1) error("وضع ACL غير معروف (" + before.mode + ")؛ أوقفت العملية دون تغيير.")
