@@ -1284,12 +1284,12 @@ class MainActivity : Activity() {
                     listOf(
                         "2.4 GHz" to "/api/v1/wireless/24/stats",
                         "5 GHz" to "/api/v1/wireless/5/stats"
-                    ).joinToString("\\n\\n") { (label, endpoint) ->
+                    ).joinToString("\n\n") { (label, endpoint) ->
                         runCatching {
                             val (code, body) = get(endpoint)
                             if (code !in 200..299) error("HTTP $code")
-                            "$label\\n${formatDiagnosticResponse(body)}"
-                        }.getOrElse { "$label\\nتعذرت القراءة: ${it.message ?: "خطأ غير معروف"}" }
+                            "$label\n${formatDiagnosticResponse(body)}"
+                        }.getOrElse { "$label\nتعذرت القراءة: ${it.message ?: "خطأ غير معروف"}" }
                     }
                 }
                 if (currentPage == "Wi-Fi") statsResult.text = report
@@ -1426,7 +1426,7 @@ class MainActivity : Activity() {
                         ?: error("لم تُرجع الواجهة قائمة access_points")
                     if (profiles.length() == 0) "لا توجد ملفات APN في القائمة."
                     else buildString {
-                        append("ملفات APN المقروءة: ${profiles.length()}\\n")
+                        append("ملفات APN المقروءة: ${profiles.length()}\n")
                         for (i in 0 until profiles.length()) {
                             val profile = profiles.optJSONObject(i) ?: continue
                             val label = profile.optString("apn").ifBlank { "APN بدون اسم" }
@@ -1436,7 +1436,7 @@ class MainActivity : Activity() {
                             append("• ").append(label)
                             append(if (enabled) " — مفعّل" else " — غير مفعّل/غير محدد")
                             if (id != null) append(" — ID: ").append(id)
-                            append('\\n')
+                            append('\n')
                         }
                         append("تم إخفاء اسم المستخدم وكلمة المرور وأي بيانات اعتماد من العرض.")
                     }
