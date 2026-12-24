@@ -37,44 +37,56 @@ internal class RouterApiProxy(
             ?: throw IllegalArgumentException("Invalid router address")
         require(url.scheme == "http" || url.scheme == "https") { "Unsupported router protocol" }
         require(isLocalAddress(url.host)) {
-            "Proxy accepts only a local router address (private LAN or .local)"
+            "Proxy accepts only a local router address (private LAN or verified .local)"
         }
         return url
     }
 
     private fun isLocalAddress(host: String): Boolean {
         val h = host.lowercase()
-        if (h == "localhost" || h.endsWith(".local")) return true
 
-        // HttpUrl.host is unbracketed for IPv6 literals. Do not classify a
-        // hostname such as "fc-router.example" as local merely by its prefix.
+        // Hostnames are not trusted merely because they end in .local. Resolve
+        // them and require every returned address to be local, preventing a
+        // mixed/public DNS answer from being treated as a router endpoint.
+        if (h == "localhost" || h.endsWith(".local")) {
+            val addresses = runCatching { InetAddress.getAllByName(h) }.getOrNull()
+                ?: return false
+            return addresses.isNotEmpty() && addresses.all(::isLocalInetAddress)
+        }
+
         if (h.contains(":")) {
-            val address = runCatching { InetAddress.getByName(h) }.getOrNull()
-                as? Inet6Address ?: return false
-            val bytes = address.address
-            val first = bytes[0].toInt() and 0xff
-            val second = bytes[1].toInt() and 0xff
-            val uniqueLocal = (first and 0xfe) == 0xfc // fc00::/7
-            val linkLocal = first == 0xfe && (second and 0xc0) == 0x80 // fe80::/10
-            val loopback = bytes.dropLast(1).all { it.toInt() == 0 } &&
-                (bytes.last().toInt() and 0xff) == 1
-            return uniqueLocal || linkLocal || loopback
+            val address = runCatching { InetAddress.getByName(h) }.getOrNull() ?: return false
+            return isLocalInetAddress(address)
         }
 
         val parts = h.split(".")
         if (parts.size != 4) return false
         val octets = parts.map { it.toIntOrNull() ?: return false }
         if (octets.any { it !in 0..255 }) return false
+        return isLocalIpv4(octets)
+    }
 
-        // Accept RFC1918 private LAN, IPv4 link-local, and loopback only.
-        // 100.64.0.0/10 is carrier-grade NAT space, not a private LAN range:
-        // it can route beyond the user's local router and must not be trusted.
-        return octets[0] == 10 ||
+    private fun isLocalInetAddress(address: InetAddress): Boolean {
+        val bytes = address.address
+        if (bytes.size == 4) {
+            val octets = bytes.map { it.toInt() and 0xff }
+            return isLocalIpv4(octets)
+        }
+        if (address !is Inet6Address) return false
+
+        val first = bytes[0].toInt() and 0xff
+        val second = bytes[1].toInt() and 0xff
+        val uniqueLocal = (first and 0xfe) == 0xfc // fc00::/7
+        val linkLocal = first == 0xfe && (second and 0xc0) == 0x80 // fe80::/10
+        return uniqueLocal || linkLocal || address.isLoopbackAddress
+    }
+
+    private fun isLocalIpv4(octets: List<Int>): Boolean =
+        octets[0] == 10 ||
             (octets[0] == 172 && octets[1] in 16..31) ||
             (octets[0] == 192 && octets[1] == 168) ||
             (octets[0] == 169 && octets[1] == 254) ||
             octets[0] == 127
-    }
 
     private fun execute(request: Request): Pair<Int, String> {
         client.newCall(request).execute().use { response ->
