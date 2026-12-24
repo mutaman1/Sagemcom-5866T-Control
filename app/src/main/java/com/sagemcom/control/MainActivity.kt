@@ -1158,6 +1158,7 @@ class MainActivity : Activity() {
         })
         val bandChoices = arrayOf(
             "Auto — اختيار الشبكة تلقائياً",
+            "B1 — LTE 2100 MHz (ترميز BandInfo الخام غير متحقق)",
             "B3 — LTE 1800 MHz (BandInfo الخام 1750)",
             "B41 — LTE 2500 MHz TDD (BandInfo الخام 40540)"
         )
