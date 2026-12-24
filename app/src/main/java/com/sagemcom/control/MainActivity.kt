@@ -393,7 +393,7 @@ class MainActivity : Activity() {
         })
         val download = TextView(this).apply { text = "التنزيل: —"; textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(navy); setPadding(0, dp(5), 0, dp(5)) }
         val upload = TextView(this).apply { text = "الرفع: —"; textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(navy); setPadding(0, dp(5), 0, dp(5)) }
-        val latency = TextView(this).apply { text = "Ping: —"; textSize = 14f; setTextColor(ink); setPadding(0, dp(5), 0, dp(5)) }
+        val latency = TextView(this).apply { text = "زمن استجابة HTTP: —"; textSize = 14f; setTextColor(ink); setPadding(0, dp(5), 0, dp(5)) }
         val detail = TextView(this).apply { text = "جاهز للاختبار"; textSize = 11f; setTextColor(muted); setPadding(0, dp(8), 0, dp(4)) }
         panel.addView(download); panel.addView(upload); panel.addView(latency); panel.addView(detail)
         val runButton = action("ابدأ اختبار السرعة") {
