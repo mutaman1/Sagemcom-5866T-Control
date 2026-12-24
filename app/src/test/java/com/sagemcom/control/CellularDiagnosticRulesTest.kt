@@ -46,3 +46,25 @@ class CellularDiagnosticRulesTest {
         assertNull(CellularDiagnosticRules.localBandInfo(null))
     }
 }
+
+
+    @Test
+    fun caEvidenceScannerFindsNestedCaAndSccFieldsWithoutClaimingState() {
+        val payload = org.json.JSONObject(
+            """{"cellular":{"interfaces":[{"CAInfo":{"CaActive":true,"SCC1BandInfo":"B3","SCC1BandWidth":"20MHz"}}]}}"""
+        )
+        val lines = CellularDiagnosticRules.caEvidenceLines(payload, "/api/v1/cellular/interface")
+        assertEquals(3, lines.size)
+        assert(lines.any { it.contains("CaActive = true") })
+        assert(lines.any { it.contains("SCC1BandInfo = B3") })
+        assert(lines.any { it.contains("SCC1BandWidth = 20MHz") })
+    }
+
+    @Test
+    fun caEvidenceScannerIgnoresUnrelatedAndSensitiveFields() {
+        val payload = org.json.JSONObject(
+            """{"cellular":{"provider":"Vodafone","imei":"123456789012345","rsrp":-74,"bandinfo":"1750"}}"""
+        )
+        val lines = CellularDiagnosticRules.caEvidenceLines(payload, "cellular")
+        assertEquals(0, lines.size)
+    }
