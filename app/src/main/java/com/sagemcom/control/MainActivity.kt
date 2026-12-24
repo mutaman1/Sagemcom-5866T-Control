@@ -2435,7 +2435,31 @@ class MainActivity : Activity() {
 
         val providerContainer = firstObject(json("/api/v1/cellular/provider"))
         val providerRoot = providerContainer?.optJSONObject("cellular") ?: providerContainer
-        add(out, "مشغّل الشبكة", clean(providerRoot, "provider"))
+        // Keep the SIM provider confirmed by the owner separate from the raw
+        // operator label returned by the router; the latter may be a network
+        // database/roaming label and must not silently overwrite the SIM provider.
+        add(out, "شركة الشريحة (حسب تأكيد المستخدم)", "Asiacell")
+        add(out, "اسم مشغّل الشبكة كما أعاده الراوتر", clean(providerRoot, "provider"))
+
+        // Read only explicit network identifiers when this firmware exposes them.
+        // Do not infer MCC/MNC from the operator display name or from cell IDs.
+        val networkIdentitySources = listOf(providerRoot, network, lteInfo, lte)
+        fun firstNetworkIdentity(aliases: Set<String>): String? =
+            networkIdentitySources.firstNotNullOfOrNull { source ->
+                findScalar(source, aliases)
+            }
+        val mcc = firstNetworkIdentity(setOf("mcc", "mobilecountrycode"))
+        val mnc = firstNetworkIdentity(setOf("mnc", "mobilenetworkcode"))
+        val plmn = firstNetworkIdentity(setOf(
+            "plmn", "registeredplmn", "servingplmn", "operatorplmn",
+            "networkplmn", "operatornumeric", "networknumeric"
+        ))
+        add(out, "MCC الخام", mcc)
+        add(out, "MNC الخام", mnc)
+        add(out, "PLMN / رقم الشبكة الخام", plmn)
+        if (mcc == null && mnc == null && plmn == null) {
+            out.append("لم تُرجع الواجهات المقروءة MCC أو MNC أو PLMN؛ لا يمكن حسم سبب ظهور اسم Vodafone من هذه البيانات وحدها.\\n")
+        }
 
         // Some firmware builds expose the cellular module identity in nested
         // interface metadata. Show only non-sensitive identification fields;
