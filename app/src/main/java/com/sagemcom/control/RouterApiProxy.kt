@@ -17,9 +17,16 @@ import java.net.InetAddress
  * No cloud relay, credential forwarding, retries, or guessed endpoints.
  */
 internal class RouterApiProxy(
-    private val client: OkHttpClient,
+    client: OkHttpClient,
     private val baseUrlProvider: () -> String
 ) {
+    // A router-controlled 3xx response must never make this local-only
+    // proxy follow a redirect to an Internet or otherwise untrusted host.
+    private val client: OkHttpClient = client.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+
     private fun target(path: String): HttpUrl {
         require(path.startsWith("/api/v1/")) { "Only router /api/v1 endpoints are allowed" }
         require(!path.startsWith("//") && !path.contains("\\") && !path.contains("..")) {
