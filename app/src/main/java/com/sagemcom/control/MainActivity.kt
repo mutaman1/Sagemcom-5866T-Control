@@ -2249,7 +2249,9 @@ class MainActivity : Activity() {
                 "passphrase", "token", "secret", "privatekey", "private_key",
                 "authorization", "cookie", "csrf", "sessionid", "session_id",
                 "wifi_key", "wifikey", "adminpassword", "admin_password",
-                "macaddress", "bssid", "ssid", "username",
+                "mac", "macaddress", "hwaddr", "bssid", "ssid",
+                "stationmac", "hostmac", "clientmac", "deviceid", "clientid",
+                "uuid", "subscriberid", "phonenumber", "username",
                 "pin", "puk"
             )
             fun walk(item: Any?, prefix: String, depth: Int) {
