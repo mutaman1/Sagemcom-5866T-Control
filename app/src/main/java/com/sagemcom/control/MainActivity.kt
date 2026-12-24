@@ -583,10 +583,23 @@ class MainActivity : Activity() {
         })
         val result = TextView(this).apply {
             text = "لم يتم جلب بيانات الشبكة بعد."
-            textSize = 13f
+            textSize = 14f
             setTextColor(ink)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = shape(pale, 14)
         }
+        var lastNetworkDetails = ""
+        var showingNetworkDetails = false
+        val detailsButton = action("عرض التفاصيل") {
+            if (lastNetworkDetails.isBlank()) return@action
+            showingNetworkDetails = !showingNetworkDetails
+            result.text = if (showingNetworkDetails) lastNetworkDetails else friendlyNetworkSummary(lastNetworkDetails)
+            detailsButtonLabel()
+        }
+        fun setDetailsButtonLabel() {
+            detailsButton.text = if (showingNetworkDetails) "إخفاء التفاصيل" else "عرض التفاصيل"
+        }
+        detailsButton.isEnabled = false
         intro.addView(action("تحديث بيانات 4G / 5G") {
             if (!routerSessionReady) {
                 result.text = "سجّل الدخول إلى الراوتر أولاً من قسم الاتصال؛ لم تُرسل أي طلبات قراءة محمية."
@@ -613,10 +626,17 @@ class MainActivity : Activity() {
                         }
                     }
                 }
-                if (currentPage == "4G / 5G") result.text = summarizeNetwork(responses)
+                if (currentPage == "4G / 5G") {
+                    lastNetworkDetails = summarizeNetwork(responses)
+                    showingNetworkDetails = false
+                    result.text = friendlyNetworkSummary(lastNetworkDetails)
+                    detailsButton.isEnabled = true
+                    setDetailsButtonLabel()
+                }
             }
         })
         intro.addView(result)
+        intro.addView(detailsButton)
 
         val xmoProbeResult = TextView(this).apply {
             text = "فحص توافق XMO القديم لم يُنفّذ بعد."
@@ -2127,6 +2147,29 @@ class MainActivity : Activity() {
             (70596..70645) to "B88", (70646..70655) to "B103", (70656..70705) to "B106"
         )
         return ranges.firstOrNull { channel in it.first }?.second
+    }
+
+    private fun friendlyNetworkSummary(details: String): String {
+        val lines = details.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        fun value(prefix: String): String? = lines.firstOrNull { it.startsWith("$prefix:") }
+            ?.substringAfter(":")?.trim()?.takeIf { it.isNotBlank() }
+        val output = mutableListOf<String>()
+        output += "تم تحديث قراءة الشبكة من الراوتر."
+        value("نوع الشبكة")?.let { output += "نوع الاتصال: $it" }
+        value("النطاق وفق ترميز هذا الراوتر المؤكد")?.let { output += "النطاق الحالي: $it" }
+        value("RSRP")?.let { output += "قوة الإشارة: $it" }
+        value("RSRQ")?.let { output += "جودة الإشارة: $it" }
+        value("SINR")?.let { output += "وضوح الإشارة: $it" }
+        value("تقييم تقريبي لجودة LTE")?.let { output += it }
+        value("حالة دمج الترددات")?.let { output += "دمج الترددات: $it" }
+        if (value("حالة دمج الترددات") == null) {
+            output += "دمج الترددات: لم يحدد الراوتر حالتها في هذه القراءة."
+        }
+        if (lines.any { it.contains("لم تُرجع واجهة NR / 5G") || it.contains("لم تُرجع اتصال NR / 5G فعالاً") }) {
+            output += "5G: لا توجد قراءة اتصال فعّال حالياً."
+        }
+        if (output.size == 1) output += "لا تتوفر قراءات كافية حالياً؛ حدّث البيانات بعد التأكد من تسجيل الدخول."
+        return output.joinToString("\\n")
     }
 
     private fun summarizeNetwork(responses: Map<String, Pair<Int, String>>): String {
