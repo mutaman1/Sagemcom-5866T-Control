@@ -2532,7 +2532,10 @@ class MainActivity : Activity() {
         out.append("\nبيانات LTE / 4G\n")
         add(out, "حالة الواجهة", clean(lte, "status"))
         add(out, "تفعيل الواجهة كما أرسله الراوتر", clean(lte, "enable"))
+        // The dedicated RSSI resources may return either an object or the
+        // common one-element REST array wrapper. Search both shapes safely.
         val lteRssi = clean(lte, "rssi")
+            ?: findScalar(json("/api/v1/cellular/interface/rssi"), setOf("rssi"))
         val lteRsrp = clean(lte, "rsrp")
         val lteRsrq = clean(lte, "rsrq")
         val lteSinr = clean(lteInfo, "sinr")
@@ -2587,7 +2590,9 @@ class MainActivity : Activity() {
             if (!nrActive) {
                 out.append("لم تُرجع الواجهة اتصال NR / 5G فعالاً في هذه القراءة. القيم الافتراضية مثل -140 dBm لا تثبت وجود تغطية أو عطل؛ قد تكون الخدمة غير متاحة في المنطقة حالياً.\n")
             } else {
-                add(out, "RSSI", clean(nr, "rssi"), " dBm")
+                val nrRssi = clean(nr, "rssi")
+                    ?: findScalar(json("/api/v1/cellular/interface_5g/rssi"), setOf("rssi"))
+                add(out, "RSSI", nrRssi, " dBm")
                 add(out, "RSRP", nrRsrp, " dBm")
                 add(out, "RSRQ", clean(nr, "rsrq"), " dB")
                 add(out, "SINR", clean(nrInfo, "sinr"), " dB")
@@ -2624,9 +2629,6 @@ class MainActivity : Activity() {
         if (ca == null && scc1 == null && scc2 == null) {
             out.append("لا تتوفر حالياً حقول CaActive أو SCC في استجابة REST؛ لا يمكن تأكيد تشغيل CA أو إيقافه، ولا يجوز استنتاجه من دعم 5G أو BandInfo الأساسي.\n")
         }
-        val rssiRoot = (json("/api/v1/cellular/interface/rssi") as? JSONObject)?.optJSONObject("cellular")
-        if (clean(lte, "rssi") == null) add(out, "RSSI من endpoint المنفصل", clean(rssiRoot, "rssi"), " dBm")
-
         val errors = responses.filterValues { it.first !in 200..299 }
         if (errors.isNotEmpty()) {
             out.append("\nواجهات لم تُقرأ بنجاح\n")
