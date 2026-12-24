@@ -53,9 +53,9 @@ class CellularDiagnosticRulesTest {
         )
         val lines = CellularDiagnosticRules.caEvidenceLines(payload, "/api/v1/cellular/interface")
         assertEquals(3, lines.size)
-        assert(lines.any { it.contains("CaActive = true") })
-        assert(lines.any { it.contains("SCC1BandInfo = B3") })
-        assert(lines.any { it.contains("SCC1BandWidth = 20MHz") })
+        assertEquals(true, lines.any { it.contains("CaActive = true") })
+        assertEquals(true, lines.any { it.contains("SCC1BandInfo = B3") })
+        assertEquals(true, lines.any { it.contains("SCC1BandWidth = 20MHz") })
     }
 
     @Test
