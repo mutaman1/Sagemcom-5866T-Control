@@ -942,6 +942,17 @@ class MainActivity : Activity() {
         })
         content.addView(intro)
 
+        val modemCard = card()
+        modemCard.addView(sectionTitle("وحدة المودم الداخلية"))
+        modemCard.addView(statusLine("طراز المودم", "Quectel RG501Q — حسب تأكيد المستخدم", true))
+        modemCard.addView(TextView(this).apply {
+            text = "هذا تعريف زوّدتنا به أنت، وليس قراءة تلقائية من الراوتر. فحص ملفات واجهة Sagemcom المتاحة لم يُظهر قناة AT موثقة أو واجهة لتمرير أوامر المودم؛ لذلك تبقى أوامر قفل B3/B41 ونطاقات NR والتحكم اليدوي في CA غير مفعّلة. تستمر قراءة بيانات LTE/5G عبر REST عندما يتيحها الراوتر."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(7), 0, dp(4))
+        })
+        content.addView(modemCard)
+
         val modeCard = card()
         modeCard.addView(sectionTitle("وضع الاتصال بالشبكة"))
         modeCard.addView(TextView(this).apply {
