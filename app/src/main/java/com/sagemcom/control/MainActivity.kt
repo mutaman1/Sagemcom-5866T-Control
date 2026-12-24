@@ -430,7 +430,7 @@ class MainActivity : Activity() {
     private fun addSpeedTestHistory(target: LinearLayout) {
         val prefs = getSharedPreferences("speed_test_history", MODE_PRIVATE)
         val history = runCatching { JSONArray(prefs.getString("records", "[]")) }.getOrElse { JSONArray() }
-        target.addView(sectionTitle("آخر نتائج القياس"))
+        target.addView(sectionTitle("ملخص وسجل اختبارات السرعة"))
         if (history.length() == 0) {
             target.addView(TextView(this).apply {
                 text = "لا توجد نتائج محفوظة بعد."
@@ -440,6 +440,51 @@ class MainActivity : Activity() {
             })
             return
         }
+
+        val records = (0 until history.length()).mapNotNull { index ->
+            history.optJSONObject(index)?.let { item ->
+                Triple(
+                    item.optLong("timestamp"),
+                    item.optDouble("downloadMbps", Double.NaN),
+                    item.optDouble("uploadMbps", Double.NaN)
+                )
+            }
+        }.filter { it.second.isFinite() && it.third.isFinite() && it.first > 0L }
+
+        if (records.isNotEmpty()) {
+            val averageDownload = records.map { it.second }.average()
+            val averageUpload = records.map { it.third }.average()
+            val bestDownload = records.maxOf { it.second }
+            val bestUpload = records.maxOf { it.third }
+            target.addView(TextView(this).apply {
+                text = "متوسط آخر ${records.size} اختبار: تنزيل %.2f Mbps • رفع %.2f Mbps\nأفضل نتيجة: تنزيل %.2f Mbps • رفع %.2f Mbps".format(
+                    averageDownload, averageUpload, bestDownload, bestUpload
+                )
+                textSize = 12f
+                setTextColor(ink)
+                setPadding(0, dp(8), 0, dp(10))
+            })
+
+            val calendar = java.util.Calendar.getInstance()
+            val morning = records.filter {
+                calendar.timeInMillis = it.first
+                calendar.get(java.util.Calendar.HOUR_OF_DAY) in 5..11
+            }
+            val evening = records.filter {
+                calendar.timeInMillis = it.first
+                calendar.get(java.util.Calendar.HOUR_OF_DAY) in 17..23
+            }
+            fun averageText(values: List<Triple<Long, Double, Double>>, selector: (Triple<Long, Double, Double>) -> Double): String =
+                if (values.isEmpty()) "لا توجد قياسات" else "%.2f Mbps".format(values.map(selector).average())
+
+            target.addView(TextView(this).apply {
+                text = "مقارنة أوقات القياس (حسب النتائج المحفوظة)\nالصباح 05:00–11:59 — تنزيل: ${averageText(morning) { it.second }}، رفع: ${averageText(morning) { it.third }}\nالمساء 17:00–23:59 — تنزيل: ${averageText(evening) { it.second }}، رفع: ${averageText(evening) { it.third }}"
+                textSize = 11f
+                setTextColor(muted)
+                setPadding(0, 0, 0, dp(10))
+            })
+        }
+
         for (i in history.length() - 1 downTo 0) {
             val item = history.optJSONObject(i) ?: continue
             val date = java.text.DateFormat.getDateTimeInstance(
