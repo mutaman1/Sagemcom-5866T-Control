@@ -1855,9 +1855,13 @@ class MainActivity : Activity() {
                 repeat(4) {
                     try {
                         val start = System.nanoTime()
-                        get("/api/v1/authenticated")
+                        val (code, _) = get("/api/v1/authenticated")
                         val elapsed = (System.nanoTime() - start) / 1_000_000
-                        samples.add(elapsed)
+                        if (code !in 200..299) {
+                            errors.add("HTTP $code")
+                        } else {
+                            samples.add(elapsed)
+                        }
                     } catch (e: Exception) {
                         errors.add(e.message ?: "تعذر الاتصال")
                     }
