@@ -452,6 +452,61 @@ class MainActivity : Activity() {
         }.filter { it.second.isFinite() && it.third.isFinite() && it.first > 0L }
 
         if (records.isNotEmpty()) {
+            val chartRecords = records.takeLast(10)
+            val chartMax = chartRecords.flatMap { listOf(it.second, it.third) }.maxOrNull()?.coerceAtLeast(0.01) ?: 0.01
+            target.addView(TextView(this).apply {
+                text = "مخطط آخر ${chartRecords.size} اختبارات (Mbps)"
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(navy)
+                setPadding(0, dp(4), 0, dp(6))
+            })
+            chartRecords.forEachIndexed { index, record ->
+                val dateLabel = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+                    .format(java.util.Date(record.first))
+                target.addView(TextView(this).apply {
+                    text = "اختبار ${index + 1} • $dateLabel"
+                    textSize = 10f
+                    setTextColor(muted)
+                    setPadding(0, dp(5), 0, dp(2))
+                })
+                fun addSpeedBar(label: String, speed: Double) {
+                    val line = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    line.addView(TextView(this@MainActivity).apply {
+                        text = label
+                        textSize = 10f
+                        setTextColor(ink)
+                    }, LinearLayout.LayoutParams(dp(48), -2))
+                    val bar = ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                        max = 1000
+                        progress = ((speed.coerceAtLeast(0.0) / chartMax) * 1000).toInt().coerceIn(0, 1000)
+                        isIndeterminate = false
+                    }
+                    line.addView(bar, LinearLayout.LayoutParams(0, dp(8), 1f).apply {
+                        marginStart = dp(6)
+                        marginEnd = dp(8)
+                    })
+                    line.addView(TextView(this@MainActivity).apply {
+                        text = "%.1f".format(speed)
+                        textSize = 10f
+                        setTextColor(ink)
+                    })
+                    target.addView(line)
+                }
+                addSpeedBar("تنزيل", record.second)
+                addSpeedBar("رفع", record.third)
+            }
+            target.addView(View(this).apply {
+                setBackgroundColor(Color.rgb(232, 238, 245))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply {
+                    topMargin = dp(10)
+                    bottomMargin = dp(10)
+                }
+            })
+
             val averageDownload = records.map { it.second }.average()
             val averageUpload = records.map { it.third }.average()
             val bestDownload = records.maxOf { it.second }
