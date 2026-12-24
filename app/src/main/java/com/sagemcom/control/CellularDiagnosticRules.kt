@@ -28,6 +28,19 @@ internal object CellularDiagnosticRules {
     fun caEvidenceLines(root: Any?, sourceLabel: String, maxEntries: Int = 30): List<String> {
         val found = linkedSetOf<String>()
         val relevantKey = Regex("^(ca(active|mode|status|supported|info|capable|enabled|state)?|ltecamode|carrieraggregation|aggregation(state|active|mode)?|scc[0-9].*|.*secondarycarrier.*)$")
+        fun visitEntry(key: String, child: Any?, path: String, depth: Int) {
+            val normalized = key.lowercase().filter { it in 'a'..'z' || it in '0'..'9' }
+            val childPath = if (path.isEmpty()) key else "$path.$key"
+            val isContainer = child is JSONObject || child is JSONArray ||
+                child is Map<*, *> || child is List<*>
+            if (relevantKey.matches(normalized) && child != null &&
+                child != JSONObject.NULL && !isContainer) {
+                val raw = child.toString().trim().take(180)
+                if (raw.isNotEmpty()) found.add("$sourceLabel.$childPath = $raw")
+            }
+            walk(child, childPath, depth + 1)
+        }
+
         fun walk(value: Any?, path: String, depth: Int) {
             if (depth > 8 || found.size >= maxEntries) return
             when (value) {
@@ -35,20 +48,23 @@ internal object CellularDiagnosticRules {
                     val keys = value.keys()
                     while (keys.hasNext() && found.size < maxEntries) {
                         val key = keys.next()
-                        val child = value.opt(key)
-                        val normalized = key.lowercase().filter { it in 'a'..'z' || it in '0'..'9' }
-                        val childPath = if (path.isEmpty()) key else "$path.$key"
-                        if (relevantKey.matches(normalized) && child != null &&
-                            child != JSONObject.NULL && child !is JSONObject && child !is JSONArray) {
-                            val raw = child.toString().trim().take(180)
-                            if (raw.isNotEmpty()) found.add("$sourceLabel.$childPath = $raw")
-                        }
-                        walk(child, childPath, depth + 1)
+                        visitEntry(key, value.opt(key), path, depth)
+                    }
+                }
+                is Map<*, *> -> {
+                    for ((rawKey, child) in value) {
+                        if (found.size >= maxEntries) break
+                        val key = rawKey?.toString() ?: continue
+                        visitEntry(key, child, path, depth)
                     }
                 }
                 is JSONArray -> for (i in 0 until minOf(value.length(), 20)) {
                     if (found.size >= maxEntries) break
                     walk(value.opt(i), "$path[$i]", depth + 1)
+                }
+                is List<*> -> for (i in value.indices.take(20)) {
+                    if (found.size >= maxEntries) break
+                    walk(value[i], "$path[$i]", depth + 1)
                 }
             }
         }
