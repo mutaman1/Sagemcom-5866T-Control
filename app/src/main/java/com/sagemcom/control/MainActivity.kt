@@ -394,7 +394,7 @@ class MainActivity : Activity() {
     private fun loadHosts(target: LinearLayout) {
         target.removeAllViews()
         target.addView(TextView(this).apply {
-            text = "جارٍ قراءة الأجهزة وقوائم الاتصال المباشر..."
+            text = "جارٍ قراءة الأجهزة من قوائم الراوتر..."
             textSize = 13f
             setTextColor(ink)
             setPadding(dp(8), dp(12), dp(8), dp(12))
@@ -402,24 +402,60 @@ class MainActivity : Activity() {
         scope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 runCatching {
-                    fun parseHostList(body: String): JSONArray {
+                    fun collectMacEntries(value: Any?, out: MutableList<JSONObject>) {
+                        when (value) {
+                            is JSONArray -> {
+                                for (i in 0 until value.length()) collectMacEntries(value.opt(i), out)
+                            }
+                            is JSONObject -> {
+                                val mac = sequenceOf("macaddress", "mac", "MACAddress", "MacAddress")
+                                    .map { value.optString(it).trim() }
+                                    .firstOrNull { Regex("^[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}$").matches(it) }
+                                if (mac != null) out.add(JSONObject(value.toString()))
+                                val keys = value.keys()
+                                while (keys.hasNext()) collectMacEntries(value.opt(keys.next()), out)
+                            }
+                        }
+                    }
+
+                    fun normalizeDevice(device: JSONObject) {
+                        val mac = sequenceOf("macaddress", "mac", "MACAddress", "MacAddress")
+                            .map { device.optString(it).trim().uppercase().replace('-', ':') }
+                            .firstOrNull { Regex("^[0-9A-F]{2}(:[0-9A-F]{2}){5}$").matches(it) }.orEmpty()
+                        if (mac.isNotBlank()) device.put("macaddress", mac)
+                        if (device.optString("hostname").isBlank()) {
+                            val name = sequenceOf("hostname", "host_name", "name", "deviceName")
+                                .map { device.optString(it).trim() }.firstOrNull { it.isNotBlank() }
+                            if (name != null) device.put("hostname", name)
+                        }
+                        if (device.optString("ipaddress").isBlank()) {
+                            val ip = sequenceOf("ipaddress", "ip", "ip_address", "IPv4Address")
+                                .map { device.optString(it).trim() }.firstOrNull { it.isNotBlank() }
+                            if (ip != null) device.put("ipaddress", ip)
+                        }
+                    }
+
+                    val devicesByMac = linkedMapOf<String, JSONObject>()
+                    var hostsStatus = "لم تُقرأ قائمة hosts"
+                    runCatching {
+                        val (code, body) = get("/api/v1/hosts")
+                        if (code !in 200..299) error("HTTP $code")
                         val root = JSONTokener(body).nextValue()
                         val first = if (root is JSONArray) root.optJSONObject(0) else root as? JSONObject
-                        return first?.optJSONObject("hosts")?.optJSONArray("list")
-                            ?: throw IllegalStateException("الاستجابة لا تحتوي على hosts.list")
-                    }
+                        val hostList = first?.optJSONObject("hosts")?.optJSONArray("list")
+                            ?: error("استجابة hosts لا تحتوي على hosts.list")
+                        for (i in 0 until hostList.length()) {
+                            hostList.optJSONObject(i)?.let { device ->
+                                normalizeDevice(device)
+                                val mac = device.optString("macaddress")
+                                if (mac.isNotBlank()) devicesByMac[mac] = JSONObject(device.toString())
+                            }
+                        }
+                        hostsStatus = "قائمة hosts: HTTP 200"
+                    }.onFailure { hostsStatus = "قائمة hosts غير متاحة: ${it.message.orEmpty()}" }
 
-                    val (hostCode, hostBody) = get("/api/v1/hosts")
-                    if (hostCode !in 200..299) throw IllegalStateException("hosts HTTP $hostCode: " + hostBody.take(300))
-                    val hostList = parseHostList(hostBody)
-                    val devices = mutableListOf<JSONObject>()
-                    for (i in 0 until hostList.length()) {
-                        hostList.optJSONObject(i)?.let { devices.add(JSONObject(it.toString())) }
-                    }
-
-                    // Association lists represent current Wi-Fi associations more reliably
-                    // than the cached "active" flag in /hosts on this firmware.
                     val bandByMac = mutableMapOf<String, String>()
+                    val associationNotes = mutableListOf<String>()
                     var associationReadSucceeded = false
                     listOf(
                         "/api/v1/wireless/assoclist24" to "2.4 GHz",
@@ -427,17 +463,33 @@ class MainActivity : Activity() {
                     ).forEach { (path, label) ->
                         runCatching {
                             val (code, body) = get(path)
-                            if (code !in 200..299) return@runCatching
-                            val assocList = parseHostList(body)
+                            if (code !in 200..299) error("HTTP $code")
+                            val root = JSONTokener(body).nextValue()
+                            val entries = mutableListOf<JSONObject>()
+                            collectMacEntries(root, entries)
                             associationReadSucceeded = true
-                            for (index in 0 until assocList.length()) {
-                                val entry = assocList.optJSONObject(index) ?: continue
-                                val mac = entry.optString("macaddress").trim().uppercase()
-                                if (mac.isNotBlank()) bandByMac[mac] = label
+                            entries.forEach { entry ->
+                                normalizeDevice(entry)
+                                val mac = entry.optString("macaddress")
+                                if (mac.isNotBlank()) {
+                                    bandByMac[mac] = label
+                                    val merged = devicesByMac[mac] ?: JSONObject()
+                                    val keys = entry.keys()
+                                    while (keys.hasNext()) {
+                                        val key = keys.next()
+                                        if (!merged.has(key) || merged.optString(key).isBlank()) merged.put(key, entry.opt(key))
+                                    }
+                                    normalizeDevice(merged)
+                                    merged.put("_associatedNow", true)
+                                    merged.put("_verifiedWifiBand", label)
+                                    devicesByMac[mac] = merged
+                                }
                             }
-                        }
+                            associationNotes.add("$label: HTTP 200، عُثر على ${entries.size} سجل")
+                        }.onFailure { associationNotes.add("$label: ${it.message.orEmpty()}") }
                     }
 
+                    val devices = devicesByMac.values.toMutableList()
                     devices.forEach { device ->
                         val mac = device.optString("macaddress").trim().uppercase()
                         val band = bandByMac[mac]
@@ -447,35 +499,30 @@ class MainActivity : Activity() {
                     devices.sortWith(compareByDescending<JSONObject> {
                         if (associationReadSucceeded) it.optBoolean("_associatedNow") else isDeviceActive(it)
                     }.thenBy { it.optString("hostname").lowercase() })
-                    Triple(devices, associationReadSucceeded, bandByMac.size)
+                    Triple(devices, associationReadSucceeded, associationNotes.joinToString(" • ").ifBlank { hostsStatus })
                 }
             }
             if (currentPage != "الأجهزة") return@launch
             target.removeAllViews()
-            outcome.onSuccess { (devices, associationReadSucceeded, associatedCount) ->
-                val connectedCount = if (associationReadSucceeded) associatedCount else devices.count { isDeviceActive(it) }
+            outcome.onSuccess { (devices, associationReadSucceeded, sourceNote) ->
+                val liveDevices = devices.filter {
+                    if (associationReadSucceeded) it.optBoolean("_associatedNow") else isDeviceActive(it)
+                }
+                val oldDevices = devices.filterNot { liveDevices.contains(it) }
                 val summary = card()
                 summary.addView(TextView(this@MainActivity).apply {
-                    text = "الأجهزة المسجلة: ${devices.size}    متصلة عبر Wi-Fi الآن: ${connectedCount}"
+                    text = "الأجهزة المكتشفة: ${devices.size}    متصلة عبر Wi-Fi الآن: ${liveDevices.size}"
                     textSize = 14f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(navy)
                 })
                 summary.addView(TextView(this@MainActivity).apply {
-                    text = if (associationReadSucceeded)
-                        "تم تحديد الاتصال المباشر من قوائم الراوتر 2.4 و5 GHz."
-                    else
-                        "تعذر قراءة قوائم الارتباط؛ عُرضت الحالة الاحتياطية من hosts.active."
+                    text = sourceNote
                     textSize = 11f
                     setTextColor(muted)
                     setPadding(0, dp(5), 0, 0)
                 })
                 target.addView(summary)
-
-                val liveDevices = devices.filter {
-                    if (associationReadSucceeded) it.optBoolean("_associatedNow") else isDeviceActive(it)
-                }
-                val oldDevices = devices.filterNot { liveDevices.contains(it) }
 
                 fun renderDevice(device: JSONObject, currentlyAssociated: Boolean) {
                     val name = device.optString("hostname").ifBlank { "جهاز بدون اسم" }
@@ -513,38 +560,32 @@ class MainActivity : Activity() {
                     target.addView(item)
                 }
 
-                if (liveDevices.isEmpty()) {
+                if (liveDevices.isNotEmpty()) {
+                    target.addView(sectionTitle("الأجهزة المتصلة الآن"))
+                    liveDevices.forEach { renderDevice(it, true) }
+                } else {
                     target.addView(TextView(this@MainActivity).apply {
-                        text = "لم تظهر أجهزة مرتبطة حالياً بقوائم Wi-Fi. تحقق من أن الهاتف متصل بشبكة الراوتر."
+                        text = if (devices.isEmpty())
+                            "لم يتمكن الراوتر من إرجاع أجهزة متصلة من واجهات hosts وWi-Fi. لم يتم تغيير أي إعداد."
+                        else "لم تظهر أجهزة مرتبطة الآن؛ عُرضت السجلات المتاحة أدناه."
                         textSize = 12f
                         setTextColor(muted)
                         setPadding(dp(8), dp(10), dp(8), dp(10))
                     })
-                } else {
-                    target.addView(sectionTitle("الأجهزة المتصلة الآن"))
-                    liveDevices.forEach { renderDevice(it, true) }
                 }
                 if (oldDevices.isNotEmpty()) {
                     target.addView(sectionTitle("أجهزة محفوظة سابقاً — غير متصلة"))
                     oldDevices.forEach { renderDevice(it, false) }
                 }
                 target.addView(TextView(this@MainActivity).apply {
-                    text = "ملاحظة: نطاق Wi-Fi يظهر فقط عند وجود MAC مطابق في قائمة الارتباط الخاصة بذلك النطاق. الأجهزة السلكية لا تُصنّف ضمن قوائم Wi-Fi."
+                    text = "ملاحظة: ظهور قاعدة ACL لا يثبت وحده انقطاع الإنترنت عن الجهاز؛ يجب التحقق من انقطاع Wi-Fi فعلياً بعد الحظر."
                     textSize = 11f
                     setTextColor(muted)
                     setPadding(dp(4), dp(4), dp(4), dp(12))
                 })
             }.onFailure { error ->
-                val httpCode = Regex("""HTTP (\\d{3})""")
-                    .find(error.message.orEmpty())
-                    ?.groupValues
-                    ?.getOrNull(1)
                 target.addView(TextView(this@MainActivity).apply {
-                    text = if (httpCode != null) {
-                        "تعذر على الراوتر إرجاع قائمة الأجهزة (HTTP $httpCode).\nقراءة LTE تعمل، لكن واجهة قائمة الأجهزة في الراوتر لم تستجب. لم يتم تغيير أي إعداد. أعد المحاولة لاحقاً."
-                    } else {
-                        "تعذر تحميل قائمة الأجهزة. تأكد من اتصال الهاتف بالراوتر ومن تسجيل الدخول في التطبيق. لم يتم تغيير أي إعداد."
-                    }
+                    text = "تعذر تحميل قوائم الأجهزة: ${error.message.orEmpty()}\nلم يتم تغيير أي إعداد. أعد المحاولة بعد التأكد من تسجيل الدخول."
                     textSize = 13f
                     setTextColor(Color.rgb(170, 55, 55))
                     setPadding(dp(8), dp(12), dp(8), dp(12))
