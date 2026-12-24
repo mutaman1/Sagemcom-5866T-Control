@@ -1735,6 +1735,9 @@ class MainActivity : Activity() {
                         "interface" to "WAN"
                     )
                     val (configCode, configBody) = putForm("/api/v1/internet_utilities/ping_config", config)
+                    if (configCode == 404) {
+                        throw IllegalStateException("ميزة Ping غير متاحة عبر واجهة هذا الـFirmware (HTTP 404). لم يبدأ الاختبار ولم يغيّر التطبيق إعدادات.")
+                    }
                     if (configCode !in 200..299) {
                         throw IllegalStateException("رفض إعداد Ping: HTTP $configCode - " + configBody.take(400))
                     }
@@ -1799,6 +1802,9 @@ class MainActivity : Activity() {
                         "interface" to "WAN"
                     )
                     val (configCode, configBody) = putForm("/api/v1/internet_utilities/traceroute_config", config)
+                    if (configCode == 404) {
+                        throw IllegalStateException("ميزة Traceroute غير متاحة عبر واجهة هذا الـFirmware (HTTP 404). لم يبدأ الاختبار ولم يغيّر التطبيق إعدادات.")
+                    }
                     if (configCode !in 200..299) {
                         throw IllegalStateException("رفض إعداد Traceroute: HTTP $configCode - " + configBody.take(400))
                     }
