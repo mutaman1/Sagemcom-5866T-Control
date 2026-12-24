@@ -18,7 +18,7 @@ import org.json.JSONTokener
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
-private data class DeviceDiscoveryResult(val devices: MutableList<JSONObject>, val associationReadSucceeded: Boolean, val sourceNote: String, val arpReadSucceeded: Boolean)
+private data class DeviceDiscoveryResult(val devices: MutableList<JSONObject>, val associationReadSucceeded: Boolean, val sourceNote: String)
 
 class MainActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -456,38 +456,6 @@ class MainActivity : Activity() {
                         hostsStatus = "قائمة hosts: HTTP 200"
                     }.onFailure { hostsStatus = "قائمة hosts غير متاحة: ${it.message.orEmpty()}" }
 
-                    // The stock Sagemcom GUI also reads its ARP table at this exact route.
-                    // ARP entries prove LAN visibility only; they do not prove Wi-Fi association.
-                    var arpReadSucceeded = false
-                    var arpStatus = "ARP table not read"
-                    runCatching {
-                        val (code, body) = get("/api/v1/hosts/arp_table")
-                        if (code !in 200..299) error("HTTP $code")
-                        val root = JSONTokener(body).nextValue()
-                        val first = if (root is JSONArray) root.optJSONObject(0) else root as? JSONObject
-                        val arpList = first?.optJSONObject("hosts")?.optJSONArray("list")
-                            ?: error("ARP response does not contain hosts.list")
-                        for (i in 0 until arpList.length()) {
-                            arpList.optJSONObject(i)?.let { entry ->
-                                normalizeDevice(entry)
-                                val mac = entry.optString("macaddress")
-                                if (mac.isNotBlank()) {
-                                    val merged = devicesByMac[mac] ?: JSONObject()
-                                    val keys = entry.keys()
-                                    while (keys.hasNext()) {
-                                        val key = keys.next()
-                                        if (!merged.has(key) || merged.optString(key).isBlank()) merged.put(key, entry.opt(key))
-                                    }
-                                    normalizeDevice(merged)
-                                    merged.put("_sourceArp", true)
-                                    devicesByMac[mac] = merged
-                                }
-                            }
-                        }
-                        arpReadSucceeded = true
-                        arpStatus = "ARP table: HTTP 200، ${arpList.length()} records"
-                    }.onFailure { arpStatus = "ARP table: ${it.message.orEmpty()}" }
-
                     val bandByMac = mutableMapOf<String, String>()
                     val associationNotes = mutableListOf<String>()
                     var associationReadSucceeded = false
@@ -531,9 +499,9 @@ class MainActivity : Activity() {
                         device.put("_associatedNow", band != null)
                     }
                     devices.sortWith(compareByDescending<JSONObject> {
-                        if (associationReadSucceeded) it.optBoolean("_associatedNow") else isDeviceActive(it)
+                        associationReadSucceeded && it.optBoolean("_associatedNow")
                     }.thenBy { it.optString("hostname").lowercase() })
-                    DeviceDiscoveryResult(devices, associationReadSucceeded, (listOf(hostsStatus, arpStatus) + associationNotes).joinToString(" • "), arpReadSucceeded)
+                    DeviceDiscoveryResult(devices, associationReadSucceeded, (listOf(hostsStatus) + associationNotes).joinToString(" • "))
                 }
             }
             if (currentPage != "الأجهزة") return@launch
@@ -542,12 +510,10 @@ class MainActivity : Activity() {
                 val devices = discovery.devices
                 val associationReadSucceeded = discovery.associationReadSucceeded
                 val sourceNote = discovery.sourceNote
-                val arpReadSucceeded = discovery.arpReadSucceeded
                 val liveDevices = devices.filter {
                     if (associationReadSucceeded) it.optBoolean("_associatedNow") else isDeviceActive(it)
                 }
-                val arpDevices = devices.filter { it.optBoolean("_sourceArp") && !liveDevices.contains(it) }
-                val oldDevices = devices.filterNot { liveDevices.contains(it) || it.optBoolean("_sourceArp") }
+                val oldDevices = devices.filterNot { liveDevices.contains(it) }
                 val summary = card()
                 summary.addView(TextView(this@MainActivity).apply {
                     text = "الأجهزة المكتشفة: ${devices.size}    متصلة عبر Wi-Fi الآن: ${liveDevices.size}"
@@ -605,24 +571,21 @@ class MainActivity : Activity() {
                 } else {
                     target.addView(TextView(this@MainActivity).apply {
                         text = if (devices.isEmpty())
-                            "لم يتمكن الراوتر من إرجاع أجهزة متصلة من واجهات hosts وWi-Fi. لم يتم تغيير أي إعداد."
-                        else "لم تظهر أجهزة مرتبطة الآن؛ عُرضت السجلات المتاحة أدناه."
+                            "لم يتمكن الراوتر من إرجاع أجهزة من واجهات hosts وWi-Fi. لم يتم تغيير أي إعداد."
+                        else if (associationReadSucceeded) "لم تظهر أجهزة مرتبطة الآن؛ عُرضت السجلات غير المؤكدة أدناه."
+                        else "تعذر تأكيد الأجهزة المتصلة؛ عُرضت السجلات دون تصنيفها كمتصلة."
                         textSize = 12f
                         setTextColor(muted)
                         setPadding(dp(8), dp(10), dp(8), dp(10))
                     })
                 }
-                if (arpDevices.isNotEmpty()) {
-                    target.addView(sectionTitle("أجهزة ظهرت في جدول ARP — ليست دليلاً على اتصال Wi-Fi الآن"))
-                    arpDevices.forEach { renderDevice(it, false) }
-                }
                 if (oldDevices.isNotEmpty()) {
                     target.addView(sectionTitle("أجهزة محفوظة سابقاً — غير متصلة"))
                     oldDevices.forEach { renderDevice(it, false) }
                 }
-                if (!associationReadSucceeded && arpReadSucceeded) {
+                if (!associationReadSucceeded) {
                     target.addView(TextView(this@MainActivity).apply {
-                        text = "تعذر تأكيد اتصال Wi-Fi لأن واجهتي قوائم الارتباط لم تستجيبا. يعرض التطبيق سجلات ARP كأجهزة شوهدت على الشبكة فقط، ولا يتيح حظرها من هذه القائمة قبل تأكيد اتصالها اللاسلكي."
+                        text = "لم تُرجع واجهات ارتباط Wi-Fi بيانات قابلة للتحقق. لذلك لن يصنّف التطبيق أي جهاز على أنه متصل الآن، حتى لو ظهر في قائمة hosts. جرّب التحديث لاحقاً أو استخدم صفحة الأجهزة في واجهة الراوتر."
                         textSize = 11f
                         setTextColor(muted)
                         setPadding(dp(4), dp(4), dp(8), dp(12))
