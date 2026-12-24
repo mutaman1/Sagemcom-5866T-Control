@@ -2025,7 +2025,25 @@ class MainActivity : Activity() {
                         }
                         val state = first?.optString("diagnosticsState", "").orEmpty()
                         if (state.equals("completed", true) || state.equals("complete", true)) {
-                            return@runCatching formatResponse(body)
+                            val successCount = first?.optInt("successCount", -1) ?: -1
+                            val failureCount = first?.optInt("failureCount", -1) ?: -1
+                            val total = successCount + failureCount
+                            val loss = if (successCount >= 0 && failureCount >= 0 && total > 0) {
+                                "%.1f".format(failureCount * 100.0 / total)
+                            } else null
+                            fun metric(name: String): String? =
+                                first?.opt(name)?.toString()?.takeIf {
+                                    it.isNotBlank() && it != "null" && it != "0.0/0.0"
+                                }
+                            val lines = mutableListOf("نتيجة Ping إلى $target")
+                            if (successCount >= 0) lines += "الردود الناجحة: $successCount"
+                            if (failureCount >= 0) lines += "الردود الفاشلة: $failureCount"
+                            if (loss != null) lines += "فقدان الحزم: $loss%"
+                            metric("minimumResponseTime")?.let { lines += "أقل زمن استجابة: $it ms" }
+                            metric("averageResponseTime")?.let { lines += "متوسط زمن الاستجابة: $it ms" }
+                            metric("maximumResponseTime")?.let { lines += "أعلى زمن استجابة: $it ms" }
+                            if (lines.size == 1) lines += formatResponse(body)
+                            return@runCatching lines.joinToString("\n")
                         }
                         if (state.contains("error", true) || state.contains("cancel", true)) {
                             throw IllegalStateException("انتهى اختبار Ping بحالة $state: " + formatResponse(body).take(700))
