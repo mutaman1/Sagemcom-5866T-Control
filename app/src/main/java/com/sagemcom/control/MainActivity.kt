@@ -535,8 +535,16 @@ class MainActivity : Activity() {
                     setPadding(dp(4), dp(4), dp(4), dp(12))
                 })
             }.onFailure { error ->
+                val httpCode = Regex("""HTTP (\\d{3})""")
+                    .find(error.message.orEmpty())
+                    ?.groupValues
+                    ?.getOrNull(1)
                 target.addView(TextView(this@MainActivity).apply {
-                    text = "تعذر تحميل الأجهزة: ${error.message}\nتأكد من اتصال الهاتف بالراوتر ومن تسجيل الدخول في التطبيق."
+                    text = if (httpCode != null) {
+                        "تعذر على الراوتر إرجاع قائمة الأجهزة (HTTP $httpCode).\nقراءة LTE تعمل، لكن واجهة قائمة الأجهزة في الراوتر لم تستجب. لم يتم تغيير أي إعداد. أعد المحاولة لاحقاً."
+                    } else {
+                        "تعذر تحميل قائمة الأجهزة. تأكد من اتصال الهاتف بالراوتر ومن تسجيل الدخول في التطبيق. لم يتم تغيير أي إعداد."
+                    }
                     textSize = 13f
                     setTextColor(Color.rgb(170, 55, 55))
                     setPadding(dp(8), dp(12), dp(8), dp(12))
