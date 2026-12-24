@@ -594,9 +594,6 @@ class MainActivity : Activity() {
             if (lastNetworkDetails.isBlank()) return@action
             showingNetworkDetails = !showingNetworkDetails
             result.text = if (showingNetworkDetails) lastNetworkDetails else friendlyNetworkSummary(lastNetworkDetails)
-            setDetailsButtonLabel()
-        }
-        fun setDetailsButtonLabel() {
             detailsButton.text = if (showingNetworkDetails) "إخفاء التفاصيل" else "عرض التفاصيل"
         }
         detailsButton.isEnabled = false
@@ -631,7 +628,7 @@ class MainActivity : Activity() {
                     showingNetworkDetails = false
                     result.text = friendlyNetworkSummary(lastNetworkDetails)
                     detailsButton.isEnabled = true
-                    setDetailsButtonLabel()
+                    detailsButton.text = if (showingNetworkDetails) "إخفاء التفاصيل" else "عرض التفاصيل"
                 }
             }
         })
