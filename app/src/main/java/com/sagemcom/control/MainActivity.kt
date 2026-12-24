@@ -1261,6 +1261,43 @@ class MainActivity : Activity() {
 
         renderBand("شبكة 2.4 GHz", "24", "/api/v1/wireless/24")
         renderBand("شبكة 5 GHz", "5", "/api/v1/wireless/5")
+
+        val statsPanel = card()
+        statsPanel.addView(sectionTitle("إحصاءات Wi-Fi"))
+        statsPanel.addView(TextView(this).apply {
+            text = "قراءة عدادات الواجهتين من الراوتر. تُخفى عناوين MAC وبيانات التعريف الحساسة من النتائج."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(4), 0, dp(8))
+        })
+        val statsResult = TextView(this).apply {
+            text = "لم تتم قراءة الإحصاءات بعد."
+            textSize = 12f
+            setTextColor(ink)
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        statsPanel.addView(action("قراءة إحصاءات 2.4 و5 GHz") {
+            if (!routerSessionReady) { statsResult.text = "سجّل الدخول أولاً."; return@action }
+            statsResult.text = "جارٍ قراءة الإحصاءات..."
+            scope.launch {
+                val report = withContext(Dispatchers.IO) {
+                    listOf(
+                        "2.4 GHz" to "/api/v1/wireless/24/stats",
+                        "5 GHz" to "/api/v1/wireless/5/stats"
+                    ).joinToString("\\n\\n") { (label, endpoint) ->
+                        runCatching {
+                            val (code, body) = get(endpoint)
+                            if (code !in 200..299) error("HTTP $code")
+                            "$label\\n${formatDiagnosticResponse(body)}"
+                        }.getOrElse { "$label\\nتعذرت القراءة: ${it.message ?: "خطأ غير معروف"}" }
+                    }
+                }
+                if (currentPage == "Wi-Fi") statsResult.text = report
+            }
+        })
+        statsPanel.addView(statsResult)
+        content.addView(statsPanel)
+
         // This is Wi-Fi client band steering (2.4/5 GHz), not LTE carrier aggregation.
         val steeringPanel = card()
         steeringPanel.addView(sectionTitle("توجيه أجهزة Wi-Fi بين 2.4 و5 GHz"))
@@ -1381,7 +1418,28 @@ class MainActivity : Activity() {
                 val report = withContext(Dispatchers.IO) { runCatching {
                     val (code, body) = get("/api/v1/cellular/access_point")
                     if (code !in 200..299) error("HTTP $code: ${formatDiagnosticResponse(body).take(400)}")
-                    formatDiagnosticResponse(body)
+                    val root = JSONTokener(body).nextValue()
+                    val first = if (root is JSONArray) root.optJSONObject(0) else root as? JSONObject
+                    val cellular = first?.optJSONObject("cellular") ?: first
+                        ?: error("استجابة APN غير معروفة")
+                    val profiles = cellular.optJSONArray("access_points")
+                        ?: error("لم تُرجع الواجهة قائمة access_points")
+                    if (profiles.length() == 0) "لا توجد ملفات APN في القائمة."
+                    else buildString {
+                        append("ملفات APN المقروءة: ${profiles.length()}\\n")
+                        for (i in 0 until profiles.length()) {
+                            val profile = profiles.optJSONObject(i) ?: continue
+                            val label = profile.optString("apn").ifBlank { "APN بدون اسم" }
+                            val enabledRaw = profile.opt("enable")?.toString()?.lowercase().orEmpty()
+                            val enabled = enabledRaw in setOf("1", "true", "enabled", "active")
+                            val id = profile.optString("id").takeIf { it.isNotBlank() }
+                            append("• ").append(label)
+                            append(if (enabled) " — مفعّل" else " — غير مفعّل/غير محدد")
+                            if (id != null) append(" — ID: ").append(id)
+                            append('\\n')
+                        }
+                        append("تم إخفاء اسم المستخدم وكلمة المرور وأي بيانات اعتماد من العرض.")
+                    }
                 } }
                 if (currentPage == "الإنترنت") apnResult.text =
                     report.getOrElse { "تعذرت قراءة APN: ${it.message}" }
@@ -1510,6 +1568,37 @@ class MainActivity : Activity() {
         })
         dns.addView(dnsResult)
         content.addView(dns)
+
+        val dns6 = card()
+        dns6.addView(sectionTitle("خوادم DNS — IPv6"))
+        dns6.addView(TextView(this).apply {
+            text = "واجهة IPv6 مسجلة في ملفات Sagemcom وتدعم GET وPUT في الواجهة الأصلية. أضيفت القراءة الآمنة أولاً؛ لم نفعّل الكتابة حتى نثبت بنية الحقول الخاصة بهذا البرنامج الثابت."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(6), 0, dp(8))
+        })
+        val dns6Result = TextView(this).apply {
+            text = "لم تتم قراءة DNS IPv6 بعد."
+            textSize = 12f
+            setTextColor(ink)
+            setPadding(0, dp(8), 0, dp(6))
+        }
+        dns6.addView(action("قراءة DNS IPv6") {
+            if (!routerSessionReady) { dns6Result.text = "سجّل الدخول أولاً."; return@action }
+            dns6Result.text = "جارٍ قراءة DNS IPv6..."
+            scope.launch {
+                val report = withContext(Dispatchers.IO) { runCatching {
+                    val (code, body) = get("/api/v1/dns/ipv6")
+                    if (code !in 200..299) error("HTTP $code: ${formatDiagnosticResponse(body).take(250)}")
+                    formatDiagnosticResponse(body)
+                } }
+                if (currentPage == "الإنترنت") dns6Result.text =
+                    report.getOrElse { "تعذرت قراءة DNS IPv6: ${it.message ?: "خطأ غير معروف"}" }
+            }
+        })
+        dns6.addView(dns6Result)
+        content.addView(dns6)
+
         val test = card()
         test.addView(sectionTitle("اختبار Ping للإنترنت"))
         test.addView(TextView(this).apply {
