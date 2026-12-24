@@ -379,7 +379,7 @@ class MainActivity : Activity() {
         val panel = card()
         panel.addView(sectionTitle("الأجهزة المتصلة"))
         panel.addView(TextView(this).apply {
-            text = "قراءة قائمة الأجهزة من الراوتر عبر GET /api/v1/hosts. يتم تمييز الأجهزة النشطة عن غير النشطة."
+            text = "اعرض الأجهزة المتصلة حالياً، مع تمييز الأجهزة النشطة ونوع اتصالها عند توفر البيانات."
             textSize = 12f
             setTextColor(muted)
             setPadding(0, dp(6), 0, dp(10))
@@ -576,7 +576,7 @@ class MainActivity : Activity() {
         val intro = card()
         intro.addView(sectionTitle("شبكة الهاتف 4G / 5G"))
         intro.addView(TextView(this).apply {
-            text = "قراءة مباشرة من واجهات Sagemcom. اضغط تحديث لجلب نوع الشبكة والإشارة والواجهات المتاحة."
+            text = "تابع اتصال 4G وقوة الإشارة والنطاق ودمج الترددات. حدّث البيانات لعرض آخر قراءة متاحة من الراوتر."
             textSize = 13f
             setTextColor(muted)
             setPadding(0, dp(6), 0, dp(10))
@@ -624,7 +624,7 @@ class MainActivity : Activity() {
             setTextColor(muted)
             setPadding(0, dp(8), 0, dp(4))
         }
-        intro.addView(action("فحص وجود واجهة XMO القديمة (قراءة فقط)") {
+        intro.addView(action("فحص توافق إضافي (للتشخيص فقط)") {
             xmoProbeResult.text = "جارٍ إرسال طلب GET فقط إلى /cgi/json-req؛ لن يتم تسجيل دخول جديد أو تغيير إعدادات."
             scope.launch {
                 val probe = withContext(Dispatchers.IO) { runCatching { get("/cgi/json-req") } }
@@ -646,7 +646,7 @@ class MainActivity : Activity() {
         content.addView(intro)
 
         val modeCard = card()
-        modeCard.addView(sectionTitle("وضع الشبكة (API رسمي من الراوتر)"))
+        modeCard.addView(sectionTitle("وضع الاتصال بالشبكة"))
         modeCard.addView(TextView(this).apply {
             text = "هذه الخيارات تغيّر وضع الاتصال العام فقط، ولا تقفل نطاق LTE بعينه ولا تضمن تشغيل 5G أو CA."
             textSize = 12f
