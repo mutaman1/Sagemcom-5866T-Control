@@ -1146,43 +1146,54 @@ class MainActivity : Activity() {
         })
         content.addView(bands)
 
-        // Band selection is intentionally informational until a verified
-        // write transport for this router firmware is available.
+        // Multi-select is a local planning control only. No router write is issued
+        // until a supported Sagemcom-to-modem command transport is verified.
         val bandLockCard = card()
-        bandLockCard.addView(sectionTitle("اختيار نطاق LTE المفضّل"))
+        bandLockCard.addView(sectionTitle("اختيار نطاقات LTE المطلوبة"))
         bandLockCard.addView(TextView(this).apply {
-            text = "اختر النطاق الذي تريد استخدامه لاحقاً. الاختيارات هنا تحفظ كتفضيل داخل الشاشة فقط؛ لا ترسل أي أمر إلى المودم ولا تغيّر اتصال الراوتر."
+            text = "يمكنك تحديد نطاق واحد أو أكثر لتجهيز اختيارك. هذه العلامات لا تُرسل إلى الراوتر ولا تغيّر الاتصال حالياً."
             textSize = 12f
             setTextColor(muted)
             setPadding(0, dp(6), 0, dp(8))
         })
-        val bandChoices = arrayOf(
-            "Auto — اختيار الشبكة تلقائياً",
-            "B1 — LTE 2100 MHz (ترميز BandInfo الخام غير متحقق)",
-            "B3 — LTE 1800 MHz (BandInfo الخام 1750)",
-            "B41 — LTE 2500 MHz TDD (BandInfo الخام 40540)"
-        )
-        val bandChoice = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, bandChoices)
-            isEnabled = true
-        }
-        bandLockCard.addView(fieldLabel("النطاق المطلوب"))
-        bandLockCard.addView(bandChoice)
-        val bandLockStatus = TextView(this).apply {
-            text = "التحكم الفعلي غير متاح بعد — لم يتم إرسال أي تغيير."
+        val selectedBandLabels = mutableListOf<String>()
+        val bandSelectionStatus = TextView(this).apply {
+            text = "لم يتم اختيار نطاق."
             textSize = 12f
-            setTextColor(Color.rgb(170, 90, 30))
-            setPadding(0, dp(8), 0, dp(6))
+            setTextColor(ink)
+            setPadding(0, dp(7), 0, dp(5))
         }
-        bandLockCard.addView(action("تطبيق قفل التردد") {
-            bandLockStatus.text = "التطبيق الفعلي متوقف للحماية: لا توجد حتى الآن قناة كتابة موثقة لقفل B3/B41 على Firmware هذا الراوتر."
+        val bandOptions = listOf(
+            "B1 — LTE 2100 MHz (BandInfo الخام 300)" to "B1",
+            "B3 — LTE 1800 MHz (BandInfo الخام 1750)" to "B3",
+            "B41 — LTE 2500 MHz TDD (BandInfo الخام 40540)" to "B41"
+        )
+        bandOptions.forEach { (label, band) ->
+            bandLockCard.addView(CheckBox(this).apply {
+                text = label
+                textSize = 13f
+                setTextColor(ink)
+                setPadding(0, dp(5), 0, dp(5))
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked && band !in selectedBandLabels) selectedBandLabels.add(band)
+                    if (!checked) selectedBandLabels.remove(band)
+                    bandSelectionStatus.text = if (selectedBandLabels.isEmpty()) {
+                        "لم يتم اختيار نطاق."
+                    } else {
+                        "اختيارك المحلي: " + selectedBandLabels.joinToString(" + ")
+                    }
+                }
+            })
+        }
+        bandLockCard.addView(bandSelectionStatus)
+        bandLockCard.addView(action("تطبيق قفل الترددات") {
+            bandSelectionStatus.text = "التطبيق متوقف: لم يتم إرسال أي أمر. واجهة BandRequested أو مسار كتابة بديل غير مثبتين لهذا Firmware."
         }.apply {
             isEnabled = false
             alpha = 0.55f
         })
-        bandLockCard.addView(bandLockStatus)
         bandLockCard.addView(TextView(this).apply {
-            text = "ملاحظة: Auto يعني عدم طلب قفل نطاق محدد. B3 وB41 مدرجان وفق ترميز هذا الراوتر الذي أكدته أنت؛ ظهور الخيار لا يثبت أن الشبكة توفره حالياً. لن يُفعّل زر التطبيق حتى يتم إثبات واجهة كتابة متوافقة وخطة رجوع آمنة."
+            text = "ترميز BandInfo لهذه الوحدة وفق تأكيدك: 300=B1 و1750=B3 و40540=B41. هذه قيم قراءة وتشخيص وليست معاملات أوامر Quectel. لم يظهر الاسم BandRequested في ملف routes/config.js المتاح، كما أن قائمة cellular5g فيه تعرض مسارات القراءة وإعداد network_mode فقط. لذلك لا يجوز افتراض وجود أمر كتابة لقفل النطاق."
             textSize = 11f
             setTextColor(muted)
             setPadding(0, dp(4), 0, dp(2))
@@ -1190,8 +1201,8 @@ class MainActivity : Activity() {
         content.addView(bandLockCard)
 
         content.addView(infoCard(
-            "قفل نطاق LTE / 5G غير متاح على هذا الإصدار",
-            "لم يثبت وجود أمر كتابة متوافق مع Firmware SGJy100058 لقفل نطاق مثل B3. لا يعرض التطبيق مربعات اختيار شكلية ولا يرسل أوامر تخمينية. وضع 4G only يحدد تقنية الاتصال فقط، ولا يثبت قفل نطاق محدد."
+            "نتيجة تدقيق واجهة قفل النطاق",
+            "لم نعثر على BandRequested أو مسار REST موثق لقفل LTE/NR في ملفات واجهة Sagemcom المتاحة بالمستودع. المساران network_mode وnetwork_search_mode لا يثبتان قفل نطاق. زر التطبيق يبقى معطلاً إلى أن يظهر endpoint موثق أو قناة AT مدعومة مع قراءة رجوع."
         ))
 
 
