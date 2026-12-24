@@ -181,3 +181,24 @@ The GUI's `CheckFeature` factory was inspected to determine whether a disabled d
 - Therefore, the source snapshot alone cannot determine the effective runtime result: the live XMO feature cache, current model/mode/role overrides, and the actual configuration loaded by this firmware all matter. However, the explicit default flags remain disabled, and no captured runtime feature-cache response for `networkSettings` or `backup3gLTE` is currently available.
 
 This narrows the next useful evidence to the router itself: determine whether its GUI exposes a Network Settings/WAN Backup page after login, or capture the read-only XMO feature-cache response for the relevant keys if the router's own diagnostic interface exposes it. Do not manually toggle flags in JavaScript, inject XPATH writes, or press Save. A route being registered, a controller existing, or a default feature being disabled is not a substitute for the live effective feature state.
+
+
+## Legacy Network Settings XPATH and save-path cross-check (2026-12-25)
+
+A deeper inspection of the archived `router-source/scripts.js` found the exact legacy XMO data paths used by the old WAN Backup / cellular settings UI:
+
+- `preferredAccessTechnology` -> `Device/Cellular/Interfaces/Interface[@uid='1']/PreferredAccessTechnology`
+- `bandRequested` -> `Device/Cellular/Interfaces/Interface[@uid='1']/BandRequested`
+
+The legacy `Backup3g` factory selects these paths as `xPathsSelected.networkSettings` and reads them through `$.xmo.getValuesTree(...)`. Its save routine compares edited values with the cached values, places changed values into an XPATH/value map, and submits that map using `$.xmo.setValuesFlat(...)`. This confirms that the old GUI did have a write-capable XMO save path for these two TR-181 parameters.
+
+The old controller derives a preferred-mode selection only when `$.util.hasFeature("networkSettings")` is true. The source's legacy choices include Auto, WCDMA, LTE Auto, and LTE band labels for 800, 1800, 2600, 700, and 2100 MHz. These are legacy GUI choices, not a complete LTE/NR band-lock interface. In particular, they do not establish support for B1/B3/B41 on the target RG501Q firmware, and the old 2600 MHz label must not be assumed to mean LTE B41.
+
+Important boundary:
+- This is evidence of a legacy XMO/XPATH write path in the archived web UI source, not evidence that the current `SGJy100058` firmware exposes it.
+- It is not a REST endpoint and cannot be translated into an invented `/api/v1` URL.
+- The `networkSettings` router route is conditional on a configured custom route; the backup controller also depends on the legacy page configuration. The live effective flags and runtime XMO availability remain unverified.
+- Do not call these XPATHs through Android's REST proxy, inject them into the router, or enable the app's Apply button based only on this archived source.
+- Before considering integration, confirm that the target router actually displays Network Settings/WAN Backup after login, then obtain a read-only live XMO response for both values and confirm the page's effective feature gates. Any future write test must be separately authorized and include pre-change capture, rollback, and read-back verification.
+
+This is a meaningful discovery: the historical GUI has a concrete legacy mechanism, but the bridge from that mechanism to the current router firmware is still the unresolved part.
