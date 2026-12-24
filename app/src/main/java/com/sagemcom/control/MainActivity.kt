@@ -1677,9 +1677,55 @@ class MainActivity : Activity() {
             if (modeCode !in 200..299) error("تعذر تفعيل وضع الحظر: HTTP $modeCode: ${formatDiagnosticResponse(modeBody).take(300)}")
         }
         val after = readAclSnapshot()
-        val verified = (0 until after.rules.length()).mapNotNull { after.rules.optJSONObject(it) }.any { it.optString("macaddress").equals(mac, ignoreCase = true) }
+        val verified = (0 until after.rules.length()).mapNotNull { after.rules.optJSONObject(it) }
+            .any { it.optString("macaddress").equals(mac, ignoreCase = true) }
         if (!verified || after.mode != -1) error("لم يؤكد الراوتر قاعدة الحظر ووضع BLACKLIST عند إعادة القراءة. الوضع=${after.mode}، وجود MAC=$verified")
-        return "تم حفظ قاعدة ACL والتحقق من وجودها وتفعيل BLACKLIST للجهاز $mac. هذا يؤكد إعداد القاعدة فقط، ولا يثبت أن الراوتر منع مرور الإنترنت؛ يجب اختبار انقطاع Wi-Fi فعلياً."
+
+        // Verify the live Wi-Fi association tables after applying the rule.
+        // A missing entry is not proof that all Internet traffic is blocked.
+        fun containsMac(value: Any?, depth: Int = 0): Boolean {
+            if (depth > 7) return false
+            when (value) {
+                is JSONObject -> {
+                    val keys = value.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val child = value.opt(key)
+                        val normalizedKey = key.lowercase().replace(Regex("[^a-z0-9]"), "")
+                        if (normalizedKey in setOf("mac", "macaddress", "physaddress", "physicaladdress")) {
+                            val candidate = MacAddress.normalizeUnicast(child?.toString().orEmpty())
+                            if (candidate == mac) return true
+                        }
+                        if (containsMac(child, depth + 1)) return true
+                    }
+                }
+                is JSONArray -> for (i in 0 until value.length()) {
+                    if (containsMac(value.opt(i), depth + 1)) return true
+                }
+            }
+            return false
+        }
+        var associationReads = 0
+        var stillAssociated = false
+        repeat(3) { attempt ->
+            listOf("/api/v1/wireless/assoclist24", "/api/v1/wireless/assoclist5").forEach { endpoint ->
+                runCatching {
+                    val (associationCode, associationBody) = get(endpoint)
+                    if (associationCode !in 200..299) error("HTTP $associationCode")
+                    associationReads++
+                    val payload = JSONTokener(associationBody).nextValue()
+                    if (containsMac(payload)) stillAssociated = true
+                }
+            }
+            if (stillAssociated || associationReads > 0) return@repeat
+            if (attempt < 2) Thread.sleep(500)
+        }
+        val liveCheck = when {
+            stillAssociated -> "تحذير: الجهاز ما زال ظاهراً في قائمة ارتباط Wi-Fi بعد تطبيق الحظر."
+            associationReads > 0 -> "لم يظهر MAC في قوائم ارتباط Wi-Fi التي أمكن قراءتها بعد الحظر."
+            else -> "تعذر التحقق من قوائم الارتباط الحية بعد الحظر."
+        }
+        return "تم حفظ قاعدة ACL والتحقق من وجودها وتفعيل BLACKLIST للجهاز $mac. $liveCheck هذا لا يثبت وحده منع مرور الإنترنت؛ اختبر اتصال الجهاز فعلياً."
     }
 
     private fun removeMacRuleOnRouter(ruleId: String, mac: String): String {
