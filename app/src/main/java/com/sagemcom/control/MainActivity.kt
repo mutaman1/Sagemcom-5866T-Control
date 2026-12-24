@@ -1271,7 +1271,7 @@ class MainActivity : Activity() {
 
         val dns = card()
         dns.addView(sectionTitle("خوادم DNS — IPv4"))
-        dns.addView(TextView(this).apply { text = "قراءة وحفظ DNS عبر واجهة الراوتر الموثقة. غيّر الإعداد فقط إذا كنت تعرف عناوين الخوادم المطلوبة."; textSize = 12f; setTextColor(muted); setPadding(0, dp(6), 0, dp(8)) })
+        dns.addView(TextView(this).apply { text = "اقرأ إعداد DNS أولاً. لن يسمح التطبيق بمحاولة الحفظ قبل نجاح قراءة البنية الحالية من الراوتر، وسيعيد قراءتها للتحقق بعد الحفظ."; textSize = 12f; setTextColor(muted); setPadding(0, dp(6), 0, dp(8)) })
         val dnsEnabled = Switch(this).apply { text = "استخدام DNS يدوي"; setTextColor(ink); textSize = 14f }
         dns.addView(dnsEnabled)
         dns.addView(fieldLabel("DNS الأساسي IPv4"))
@@ -1280,6 +1280,7 @@ class MainActivity : Activity() {
         dns.addView(fieldLabel("DNS الثانوي IPv4"))
         val secondaryDns = input("مثال: 8.8.8.8", "")
         dns.addView(secondaryDns)
+        var dnsReadVerified = false
         val dnsResult = TextView(this).apply { text = "لم تتم قراءة الإعدادات بعد."; textSize = 12f; setTextColor(muted); setPadding(0, dp(8), 0, dp(6)) }
         dns.addView(action("قراءة DNS الحالي") {
             if (!routerSessionReady) { dnsResult.text = "سجّل الدخول أولاً من قسم الاتصال."; return@action }
@@ -1294,12 +1295,13 @@ class MainActivity : Activity() {
                     val enabled = staticDns.optString("enable").equals("true", true) || staticDns.optString("enable") == "1"
                     Triple(enabled, staticDns.optString("primary", ""), staticDns.optString("secondary", ""))
                 } }
-                if (currentPage == "الإنترنت") outcome.onSuccess { v -> dnsEnabled.isChecked = v.first; primaryDns.setText(v.second); secondaryDns.setText(v.third); dnsResult.text = if (v.first) "DNS اليدوي مفعّل." else "DNS اليدوي متوقف؛ الراوتر يستخدم DNS المزود." }
-                    .onFailure { e -> dnsResult.text = "فشلت القراءة: " + (e.message ?: "خطأ") }
+                if (currentPage == "الإنترنت") outcome.onSuccess { v -> dnsReadVerified = true; dnsEnabled.isChecked = v.first; primaryDns.setText(v.second); secondaryDns.setText(v.third); dnsResult.text = if (v.first) "تمت قراءة DNS. الإعداد اليدوي مفعّل." else "تمت قراءة DNS. الإعداد اليدوي متوقف؛ الراوتر يستخدم DNS المزود." }
+                    .onFailure { e -> dnsReadVerified = false; dnsResult.text = "فشلت قراءة DNS؛ لم نتحقق من واجهة هذا الإصدار: " + (e.message ?: "خطأ") }
             }
         })
         dns.addView(action("حفظ DNS") {
             if (!routerSessionReady) { dnsResult.text = "سجّل الدخول أولاً."; return@action }
+            if (!dnsReadVerified) { dnsResult.text = "اقرأ إعداد DNS الحالي بنجاح أولاً. لن نرسل طلب حفظ قبل التحقق من واجهة الراوتر."; return@action }
             val p4 = primaryDns.text.toString().trim()
             val s4 = secondaryDns.text.toString().trim()
             val desiredEnabled = dnsEnabled.isChecked
