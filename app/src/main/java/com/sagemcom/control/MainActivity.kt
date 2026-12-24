@@ -63,7 +63,13 @@ class MainActivity : Activity() {
                 cookieStore.removeAll { it.expiresAt <= System.currentTimeMillis() }
                 cookieStore.filter { it.matches(url) }
             }
-    }).connectTimeout(7, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build()
+    }).connectTimeout(7, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        // Router API proxy must never follow a redirect to a different host.
+        // This keeps router cookies/session traffic confined to the configured LAN endpoint.
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
 
     private lateinit var routerProxy: RouterApiProxy
 
