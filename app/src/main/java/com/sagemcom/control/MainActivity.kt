@@ -1226,7 +1226,7 @@ class MainActivity : Activity() {
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { runCatching {
                         val pair = get(path)
-                        if (pair.first !in 200..299) error("HTTP " + pair.first + ": " + pair.second.take(300))
+                        if (pair.first !in 200..299) error("HTTP " + pair.first + ": " + formatDiagnosticResponse(pair.second).take(300))
                         val root = JSONTokener(pair.second).nextValue()
                         val wireless = if (root is JSONArray) root.optJSONObject(0)?.optJSONObject("wireless") else (root as? JSONObject)?.optJSONObject("wireless")
                         if (wireless == null) error("استجابة الراوتر لا تحتوي على wireless")
@@ -1456,7 +1456,7 @@ class MainActivity : Activity() {
             scope.launch {
                 val outcome = withContext(Dispatchers.IO) { runCatching {
                     val pair = get("/api/v1/dns/ipv4")
-                    if (pair.first !in 200..299) error("HTTP " + pair.first + ": " + pair.second.take(300))
+                    if (pair.first !in 200..299) error("HTTP " + pair.first + ": " + formatDiagnosticResponse(pair.second).take(300))
                     val root = JSONTokener(pair.second).nextValue()
                     val first = if (root is JSONArray) root.optJSONObject(0) else root as? JSONObject
                     val staticDns = first?.optJSONObject("DNS")?.optJSONArray("static")?.optJSONObject(0) ?: error("DNS.static غير موجود")
@@ -1490,7 +1490,7 @@ class MainActivity : Activity() {
                                 payload["secondary"] = s4
                             }
                             val pair = putForm("/api/v1/dns/ipv4", payload)
-                            if (pair.first !in 200..299) error("رفض الراوتر الحفظ: HTTP " + pair.first + ": " + pair.second.take(300))
+                            if (pair.first !in 200..299) error("رفض الراوتر الحفظ: HTTP " + pair.first + ": " + formatDiagnosticResponse(pair.second).take(300))
                             val (verifyCode, verifyBody) = get("/api/v1/dns/ipv4")
                             if (verifyCode !in 200..299) error("قبل الراوتر الطلب لكن تعذرت قراءة التحقق: HTTP " + verifyCode)
                             val root = JSONTokener(verifyBody).nextValue()
@@ -1580,12 +1580,12 @@ class MainActivity : Activity() {
             .firstOrNull { it.optString("macaddress").equals(mac, ignoreCase = true) }
         if (existing == null) {
             val (addCode, addBody) = postForm("/api/v1/wireless/acl/rules", mapOf("enable" to "1", "device" to deviceName, "macaddress" to mac))
-            if (addCode !in 200..299) error("رفض الراوتر إضافة قاعدة MAC: HTTP $addCode: ${addBody.take(350)}")
+            if (addCode !in 200..299) error("رفض الراوتر إضافة قاعدة MAC: HTTP $addCode: ${formatDiagnosticResponse(addBody).take(350)}")
         }
         // Same BLACKLIST mapping used by the supplied router GUI.
         if (before.mode != -1) {
             val (modeCode, modeBody) = putForm("/api/v1/wireless/acl", mapOf("enable" to "-1"))
-            if (modeCode !in 200..299) error("تعذر تفعيل وضع الحظر: HTTP $modeCode: ${modeBody.take(300)}")
+            if (modeCode !in 200..299) error("تعذر تفعيل وضع الحظر: HTTP $modeCode: ${formatDiagnosticResponse(modeBody).take(300)}")
         }
         val after = readAclSnapshot()
         val verified = (0 until after.rules.length()).mapNotNull { after.rules.optJSONObject(it) }.any { it.optString("macaddress").equals(mac, ignoreCase = true) }
@@ -1597,14 +1597,14 @@ class MainActivity : Activity() {
         val before = readAclSnapshot()
         val encodedId = java.net.URLEncoder.encode(ruleId, "UTF-8")
         val (deleteCode, deleteBody) = deleteRequest("/api/v1/wireless/acl/rules/$encodedId")
-        if (deleteCode !in 200..299) error("رفض الراوتر حذف القاعدة: HTTP $deleteCode: ${deleteBody.take(300)}")
+        if (deleteCode !in 200..299) error("رفض الراوتر حذف القاعدة: HTTP $deleteCode: ${formatDiagnosticResponse(deleteBody).take(300)}")
         var after = readAclSnapshot()
         val remains = (0 until after.rules.length()).mapNotNull { after.rules.optJSONObject(it) }.any { it.optString("id") == ruleId || it.optString("macaddress").equals(mac, ignoreCase = true) }
         if (remains) error("أعاد الراوتر نجاح الحذف لكن القاعدة ما زالت ظاهرة عند إعادة القراءة.")
         // Avoid leaving an empty BLACKLIST active, which could disconnect every Wi-Fi client.
         if ((before.mode == -1 || before.mode == 1) && after.rules.length() == 0) {
             val (modeCode, modeBody) = putForm("/api/v1/wireless/acl", mapOf("enable" to "0"))
-            if (modeCode !in 200..299) error("حُذفت آخر قاعدة، لكن تعذر تعطيل ACL الفارغة: HTTP $modeCode: ${modeBody.take(250)}")
+            if (modeCode !in 200..299) error("حُذفت آخر قاعدة، لكن تعذر تعطيل ACL الفارغة: HTTP $modeCode: ${formatDiagnosticResponse(modeBody).take(250)}")
             after = readAclSnapshot()
             if (after.mode != 0) error("حُذفت آخر قاعدة، لكن الراوتر لم يؤكد تعطيل ACL الفارغة.")
             return "تم حذف $mac وتعطيل فلترة MAC لأن القائمة أصبحت فارغة، لتجنب منع جميع أجهزة Wi-Fi."
@@ -2024,14 +2024,14 @@ class MainActivity : Activity() {
                         throw IllegalStateException("ميزة Ping غير متاحة عبر واجهة هذا الـFirmware (HTTP 404). لم يبدأ الاختبار ولم يغيّر التطبيق إعدادات.")
                     }
                     if (configCode !in 200..299) {
-                        throw IllegalStateException("رفض إعداد Ping: HTTP $configCode - " + configBody.take(400))
+                        throw IllegalStateException("رفض إعداد Ping: HTTP $configCode - " + formatDiagnosticResponse(configBody).take(400))
                     }
                     val (startCode, startBody) = putForm(
                         "/api/v1/internet_utilities/ping",
                         mapOf("requested" to "true")
                     )
                     if (startCode !in 200..299) {
-                        throw IllegalStateException("تعذر بدء Ping: HTTP $startCode - " + startBody.take(400))
+                        throw IllegalStateException("تعذر بدء Ping: HTTP $startCode - " + formatDiagnosticResponse(startBody).take(400))
                     }
                     var lastBody = ""
                     repeat(60) {
@@ -2109,14 +2109,14 @@ class MainActivity : Activity() {
                         throw IllegalStateException("ميزة Traceroute غير متاحة عبر واجهة هذا الـFirmware (HTTP 404). لم يبدأ الاختبار ولم يغيّر التطبيق إعدادات.")
                     }
                     if (configCode !in 200..299) {
-                        throw IllegalStateException("رفض إعداد Traceroute: HTTP $configCode - " + configBody.take(400))
+                        throw IllegalStateException("رفض إعداد Traceroute: HTTP $configCode - " + formatDiagnosticResponse(configBody).take(400))
                     }
                     val (startCode, startBody) = putForm(
                         "/api/v1/internet_utilities/traceroute",
                         mapOf("requested" to "true")
                     )
                     if (startCode !in 200..299) {
-                        throw IllegalStateException("تعذر بدء Traceroute: HTTP $startCode - " + startBody.take(400))
+                        throw IllegalStateException("تعذر بدء Traceroute: HTTP $startCode - " + formatDiagnosticResponse(startBody).take(400))
                     }
                     var lastBody = ""
                     repeat(60) {
@@ -2765,7 +2765,7 @@ class MainActivity : Activity() {
             out.append("\nواجهات لم تُقرأ بنجاح\n")
             errors.forEach { (path, pair) ->
                 out.append(path).append(": HTTP ").append(pair.first)
-                if (pair.second.isNotBlank()) out.append(" — ").append(pair.second.take(120))
+                if (pair.second.isNotBlank()) out.append(" — ").append(formatDiagnosticResponse(pair.second).take(120))
                 out.append('\n')
             }
         }
