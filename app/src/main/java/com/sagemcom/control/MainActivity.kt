@@ -2915,9 +2915,8 @@ class MainActivity : Activity() {
         val rawBandInfo = clean(lteInfo, "bandinfo") ?: clean(lte, "bandinfo")
         // Unit-specific mapping confirmed by this router's owner; do not generalize
         // this raw firmware encoding to other Sagemcom models or firmware builds.
-        when (rawBandInfo) {
-            "1750" -> add(out, "النطاق وفق ترميز هذا الراوتر", "B3 (تفسير خاص بهذا الجهاز)")
-            "40540" -> add(out, "النطاق وفق ترميز هذا الراوتر", "B41 — LTE TDD (تفسير خاص بهذا الجهاز، وفق تأكيد المستخدم)")
+        CellularDiagnosticRules.localBandInfo(rawBandInfo)?.let {
+            add(out, "النطاق وفق ترميز هذا الراوتر", it)
         }
         add(out, "عرض الرفع الخام (الوحدة غير مؤكدة)", clean(lteInfo, "ui_bandwidth"))
         add(out, "عرض التنزيل الخام (الوحدة غير مؤكدة)", clean(lteInfo, "di_bandwidth"))
@@ -2982,15 +2981,7 @@ class MainActivity : Activity() {
 
         // Only explicit modem values can confirm the CA state.
         // SCC details alone are evidence, but do not replace CaActive.
-        val caState = when (ca?.trim()?.lowercase()) {
-            "1", "true", "yes", "on", "enabled", "active" -> "نشط (أكد الراوتر)"
-            "0", "false", "no", "off", "disabled", "inactive" -> "غير نشط (أكد الراوتر)"
-            else -> when {
-                !scc1.isNullOrBlank() || !scc2.isNullOrBlank() ->
-                    "بيانات SCC موجودة، لكن حالة CA الصريحة غير متوفرة"
-                else -> "غير معروف — Firmware لم يرجع حقول CA"
-            }
-        }
+        val caState = CellularDiagnosticRules.caState(ca, scc1, scc2)
         add(out, "حالة دمج الترددات", caState)
         add(out, "قيمة CaActive الخام", ca)
         add(out, "الحامل الثانوي SCC1", scc1)
