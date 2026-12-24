@@ -145,4 +145,4 @@ The bundled router-source/scripts.js also contains the legacy selector constants
 
 This selector is single-choice. The generic Auto value for 3G/4G modes means the field is not itself a general multi-band preference list. The script's 2600 MHz label is not sufficient to identify LTE B41, and its 2100 MHz label is not proof of a live B1 lock on this firmware. The UI constants and XPATH map belong to the legacy WAN-backup controller; they do not establish that the current firmware exposes the page, accepts a write, or has a REST equivalent.
 
-The app's B1/B3/B41 multi-select therefore remains a saved local selection draft only, deliberately separate from this legacy single-choice selector. No attempt is made to translate the user's selection into the legacy values.
+The app's B1/B3/B41 multi-select therefore remains a temporary in-app selection draft only, deliberately separate from this legacy single-choice selector. No attempt is made to translate the user's selection into the legacy values.
