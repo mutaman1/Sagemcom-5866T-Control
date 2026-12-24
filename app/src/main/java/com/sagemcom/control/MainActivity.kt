@@ -396,8 +396,10 @@ class MainActivity : Activity() {
         val latency = TextView(this).apply { text = "زمن استجابة HTTP: —"; textSize = 14f; setTextColor(ink); setPadding(0, dp(5), 0, dp(5)) }
         val detail = TextView(this).apply { text = "جاهز للاختبار"; textSize = 11f; setTextColor(muted); setPadding(0, dp(8), 0, dp(4)) }
         panel.addView(download); panel.addView(upload); panel.addView(latency); panel.addView(detail)
+        val historyPanel = card()
+        addSpeedTestHistory(historyPanel)
         val runButton = action("ابدأ اختبار السرعة") {
-            runButtonSafe(download, upload, latency, detail)
+            runButtonSafe(download, upload, latency, detail, historyPanel)
         }
         panel.addView(runButton)
         content.addView(panel)
@@ -407,8 +409,6 @@ class MainActivity : Activity() {
             setTextColor(muted)
             setPadding(dp(4), dp(2), dp(4), dp(12))
         })
-        val historyPanel = card()
-        addSpeedTestHistory(historyPanel)
         content.addView(historyPanel)
     }
 
@@ -458,7 +458,7 @@ class MainActivity : Activity() {
 
     private val speedTestRunning = AtomicBoolean(false)
 
-    private fun runButtonSafe(download: TextView, upload: TextView, latency: TextView, detail: TextView) {
+    private fun runButtonSafe(download: TextView, upload: TextView, latency: TextView, detail: TextView, historyPanel: LinearLayout) {
         if (!speedTestRunning.compareAndSet(false, true)) return
         download.text = "التنزيل: جارٍ القياس…"
         upload.text = "الرفع: جارٍ القياس…"
@@ -521,6 +521,8 @@ class MainActivity : Activity() {
                 latency.text = "متوسط استجابة HTTP: ${values.third} ms"
                 detail.text = "اكتمل الاختبار عبر Cloudflare. أعده مرتين أو ثلاثاً للمقارنة."
                 saveSpeedTest(values.first, values.second, values.third)
+                historyPanel.removeAllViews()
+                addSpeedTestHistory(historyPanel)
             }.onFailure { error ->
                 download.text = "التنزيل: —"
                 upload.text = "الرفع: —"
