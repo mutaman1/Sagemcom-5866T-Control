@@ -2366,26 +2366,36 @@ class MainActivity : Activity() {
     private fun base(): String =
         if (::host.isInitialized) host.text.toString().trim().trimEnd('/').ifBlank { "http://192.168.1.1" } else "http://192.168.1.1"
 
+    // A 401 means the in-memory router session is no longer authenticated.
+    // Clear stale cookies and force the UI to require a fresh, user-initiated login.
+    private fun trackAuth(result: Pair<Int, String>): Pair<Int, String> {
+        if (result.first == 401) {
+            routerSessionReady = false
+            synchronized(cookieStore) { cookieStore.clear() }
+        }
+        return result
+    }
+
     // All router HTTP traffic passes through the local-only API proxy.
-    private fun get(path: String): Pair<Int, String> = routerProxy.get(path)
+    private fun get(path: String): Pair<Int, String> = trackAuth(routerProxy.get(path))
 
     private fun postForm(path: String, values: Map<String, String>): Pair<Int, String> =
-        routerProxy.postForm(path, values)
+        trackAuth(routerProxy.postForm(path, values))
 
     private fun putForm(path: String, values: Map<String, String>): Pair<Int, String> =
-        routerProxy.putForm(path, values)
+        trackAuth(routerProxy.putForm(path, values))
 
     private fun putJson(path: String, value: JSONObject): Pair<Int, String> =
-        routerProxy.putJson(path, value)
+        trackAuth(routerProxy.putJson(path, value))
 
     private fun deleteRequest(path: String): Pair<Int, String> =
-        routerProxy.delete(path)
+        trackAuth(routerProxy.delete(path))
 
     private fun clientPostJson(path: String, value: JSONObject): Pair<Int, String> =
-        routerProxy.postJson(path, value)
+        trackAuth(routerProxy.postJson(path, value))
 
     private fun postEmpty(path: String): Pair<Int, String> =
-        routerProxy.postEmpty(path)
+        trackAuth(routerProxy.postEmpty(path))
 
     private fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
