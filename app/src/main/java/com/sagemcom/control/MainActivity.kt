@@ -2515,8 +2515,9 @@ class MainActivity : Activity() {
         val rawBandInfo = clean(lteInfo, "bandinfo") ?: clean(lte, "bandinfo")
         // Unit-specific mapping confirmed by this router's owner; do not generalize
         // this raw firmware encoding to other Sagemcom models or firmware builds.
-        if (rawBandInfo == "1750") {
-            add(out, "النطاق وفق ترميز هذا الراوتر المؤكد", "B3 (تفسير خاص بهذا الجهاز)")
+        when (rawBandInfo) {
+            "1750" -> add(out, "النطاق وفق ترميز هذا الراوتر", "B3 (تفسير خاص بهذا الجهاز)")
+            "40540" -> add(out, "النطاق وفق ترميز هذا الراوتر", "B41 — LTE TDD (تفسير خاص بهذا الجهاز، وفق تأكيد المستخدم)")
         }
         add(out, "عرض الرفع الخام (الوحدة غير مؤكدة)", clean(lteInfo, "ui_bandwidth"))
         add(out, "عرض التنزيل الخام (الوحدة غير مؤكدة)", clean(lteInfo, "di_bandwidth"))
