@@ -54,3 +54,9 @@
 - `docs/band-lock-access-research-2026-12-21.md`: بحث مسارات الوصول المحتملة لقفل LTE، ومخاطر اختلاف وحدات المودم وSecure Boot، وشروط التفعيل الآمن.
 
 - حالة Carrier Aggregation في شاشة 4G/5G تميّز الآن بين نشط/غير نشط فقط عند وجود قيمة صريحة من الراوتر، وتعرض «غير معروف» عند غياب حقول CA؛ وجود SCC وحده يُعرض كدليل جزئي لا كإثبات نهائي.
+
+
+- `docs/rg501q-at-interface-host-path-2026-12-24.md`: حدود ما تثبته وثائق Quectel وما لم يثبت بعد عن توصيل AT داخل لوحة Sagemcom.
+- `docs/rg501q-host-interface-implications-2026-12-24.md`: متطلبات التحقق من USB/UART ومسار المضيف قبل أي تحكم بالمودم.
+- `docs/rg501q-band-control-readiness-2026-12-24.md`: شروط السلامة اللازمة قبل تمكين قفل LTE/NR أو أي كتابة للمودم.
+- `docs/router-rest-vs-rg501q-at-transport-audit-2026-12-24.md`: مقارنة أدلة REST المتاحة مع غياب مسار AT موثق في ملفات الواجهة الملتقطة.
