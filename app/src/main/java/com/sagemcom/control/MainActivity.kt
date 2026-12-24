@@ -2546,6 +2546,51 @@ class MainActivity : Activity() {
             }
             appendSessionFields(sessionRoot, "", 0)
             if (shownSessionFields == 0) out.append("لم تُرجع الواجهة حقول جلسة قابلة للعرض.\n")
+            // Add readable usage only when an explicit data object exposes byte counters.
+            // Raw values remain above so the report preserves the router's original data.
+            fun findDataObject(value: Any?, depth: Int = 0): JSONObject? {
+                if (depth > 5) return null
+                when (value) {
+                    is JSONObject -> {
+                        val keys = value.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            val child = value.opt(key)
+                            if (normalizedKey(key) == "data" && child is JSONObject &&
+                                (child.has("received") || child.has("sent"))) return child
+                            findDataObject(child, depth + 1)?.let { return it }
+                        }
+                    }
+                    is JSONArray -> for (i in 0 until minOf(value.length(), 8)) {
+                        findDataObject(value.opt(i), depth + 1)?.let { return it }
+                    }
+                }
+                return null
+            }
+            fun appendGigabytes(label: String, raw: Any?) {
+                val bytes = raw?.toString()?.trim()?.toLongOrNull()
+                if (bytes != null && bytes >= 0L) {
+                    val gigabytes = bytes.toDouble() / 1_000_000_000.0
+                    out.append(label).append(": ")
+                        .append(String.format(java.util.Locale.US, "%.2f GB", gigabytes))
+                        .append(" (محسوبة من عداد البايت)\\n")
+                }
+            }
+            findDataObject(sessionRoot)?.let { data ->
+                appendGigabytes("البيانات المستلمة تقريباً", data.opt("received"))
+                appendGigabytes("البيانات المرسلة تقريباً", data.opt("sent"))
+            }
+            val durationSeconds = findScalar(sessionRoot, setOf("duration", "sessionduration"))
+                ?.toLongOrNull()?.takeIf { it >= 0L }
+            if (durationSeconds != null) {
+                val days = durationSeconds / 86400
+                val hours = (durationSeconds % 86400) / 3600
+                val minutes = (durationSeconds % 3600) / 60
+                out.append("مدة الجلسة المقروءة: ")
+                    .append(days).append(" يوم، ")
+                    .append(hours).append(" ساعة، ")
+                    .append(minutes).append(" دقيقة\\n")
+            }
         }
 
         out.append("\nبيانات LTE / 4G\n")
