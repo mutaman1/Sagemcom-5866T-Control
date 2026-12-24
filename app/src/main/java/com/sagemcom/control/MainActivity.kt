@@ -1160,18 +1160,31 @@ class MainActivity : Activity() {
             setTextColor(ink)
             setPadding(0, dp(8), 0, dp(8))
         })
-        ca.addView(statusLine("حالة CA", "غير محددة — الراوتر لم يُرجع حقولاً صريحة بعد", false))
+        val caStatusView = statusLine("حالة CA", "غير محددة — بانتظار قراءة الراوتر", false)
+        ca.addView(caStatusView)
         ca.addView(action("فحص تجميع الترددات والخلايا الثانوية") {
-            probeRouterApis("نتائج فحص CA وPCC وSCC", listOf(
-                "/api/v1/device/features",
-                "/api/v1/cellular/network_type",
-                "/api/v1/cellular/interface",
-                "/api/v1/cellular/interface/rssi",
-                "/api/v1/cellular/interface_5g",
-                "/api/v1/cellular/interface_5g/rssi",
-                        "/api/v1/cellular/provider",
-                        "/api/v1/cellular/session"
-            ))
+            probeRouterApis(
+                "نتائج فحص CA وPCC وSCC",
+                listOf(
+                    "/api/v1/device/features",
+                    "/api/v1/cellular/network_type",
+                    "/api/v1/cellular/interface",
+                    "/api/v1/cellular/interface/rssi",
+                    "/api/v1/cellular/interface_5g",
+                    "/api/v1/cellular/interface_5g/rssi",
+                    "/api/v1/cellular/provider",
+                    "/api/v1/cellular/session"
+                )
+            ) { responses ->
+                val summary = summarizeNetwork(responses)
+                val caLine = summary.lineSequence()
+                    .firstOrNull { it.startsWith("حالة دمج الترددات:") }
+                caStatusView.text = caLine ?: "حالة CA غير متاحة في الاستجابات الحالية"
+                caStatusView.setTextColor(
+                    if (caLine?.contains("نشط (أكد الراوتر)") == true) Color.rgb(24, 130, 80)
+                    else Color.rgb(170, 90, 30)
+                )
+            }
         })
         ca.addView(TextView(this).apply {
             text = "تنبيه: أضفت مراقبة CA وقراءة الخلايا الثانوية. أما فرض دمج نطاقات محددة أو تشغيل CA يدوياً فلم أفعّله؛ لم يظهر في ملفات هذا البرنامج الثابت أمر REST موثق للكتابة في CaActive أو CAInfo. إرسال أمر تخميني قد يقطع اتصال الراوتر أو يغيّر إعداداته بلا نتيجة."
@@ -2432,7 +2445,11 @@ class MainActivity : Activity() {
     }
 
     // Safe, read-only endpoint checks. These requests never modify router settings.
-    private fun probeRouterApis(title: String, paths: List<String>) {
+    private fun probeRouterApis(
+        title: String,
+        paths: List<String>,
+        onComplete: ((Map<String, Pair<Int, String>>) -> Unit)? = null
+    ) {
         if (!routerSessionReady) {
             val notice = infoCard(title, "سجّل الدخول إلى الراوتر أولاً من قسم الاتصال. لم تُرسل أي طلبات إلى الواجهات المحمية.")
             content.addView(notice)
@@ -2484,6 +2501,12 @@ class MainActivity : Activity() {
                     }
                 }
             }
+            val responseMap = linkedMapOf<String, Pair<Int, String>>().apply {
+                results.forEach { (path, result) ->
+                    put(path, result.getOrElse { -1 to (it.message ?: "تعذر الاتصال") })
+                }
+            }
+            onComplete?.invoke(responseMap)
             val successful = results.count { (_, result) -> result.getOrNull()?.first in 200..299 }
             summary.text = if (successful == results.size) {
                 "اكتمل الفحص بنجاح."
