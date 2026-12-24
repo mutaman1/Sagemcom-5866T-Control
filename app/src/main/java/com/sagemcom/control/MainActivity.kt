@@ -1162,6 +1162,21 @@ class MainActivity : Activity() {
         })
         val caStatusView = statusLine("حالة CA", "غير محددة — بانتظار قراءة الراوتر", false)
         ca.addView(caStatusView)
+        ca.addView(action("قراءة وضع الشبكة والبحث (قراءة فقط)") {
+            probeRouterApis(
+                "نتائج network_mode و network_search_mode",
+                listOf(
+                    "/api/v1/cellular/interface/network_mode",
+                    "/api/v1/cellular/interface/network_search_mode"
+                )
+            )
+        })
+        ca.addView(TextView(this).apply {
+            text = "هذا الفحص يعرض الاستجابتين ورمز HTTP فقط، ولا يغيّر وضع الشبكة أو إعدادات الراوتر."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(4), 0, dp(8))
+        })
         ca.addView(action("فحص تجميع الترددات والخلايا الثانوية") {
             probeRouterApis(
                 "نتائج فحص CA وPCC وSCC",
