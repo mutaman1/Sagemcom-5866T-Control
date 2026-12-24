@@ -146,3 +146,11 @@ The bundled router-source/scripts.js also contains the legacy selector constants
 This selector is single-choice. The generic Auto value for 3G/4G modes means the field is not itself a general multi-band preference list. The script's 2600 MHz label is not sufficient to identify LTE B41, and its 2100 MHz label is not proof of a live B1 lock on this firmware. The UI constants and XPATH map belong to the legacy WAN-backup controller; they do not establish that the current firmware exposes the page, accepts a write, or has a REST equivalent.
 
 The app's B1/B3/B41 multi-select therefore remains a temporary in-app selection draft only, deliberately separate from this legacy single-choice selector. No attempt is made to translate the user's selection into the legacy values.
+
+### Follow-through: legacy save implementation and feature gate
+
+Further inspection of the bundled `router-source/scripts.js` confirms that the legacy Backup3g controller reads `networkSettings` through `$.xmo.getValuesTree(...)`. Its controller only derives a preferred-mode selection when `$.util.hasFeature("networkSettings")` is true. On save, it maps the selected mode into `preferredAccessTechnology` plus `bandRequested`, then passes the resulting XPATH/value map to `$.xmo.setValuesFlat(...)` through the Backup3g save routine.
+
+This is stronger evidence than a path-map entry alone: a legacy GUI write routine exists. It is still not a verified control path for the user's F@st 5866T firmware. The routine is nested under the WAN-backup Backup3g page/controller, is gated by the `networkSettings` feature, and the available firmware configuration snapshot does not establish that this feature or page is enabled on the target router. The current REST endpoints `/api/v1/cellular/interface/network_mode` and `/api/v1/cellular/interface/network_search_mode` are separate settings and must not be substituted for `BandRequested`.
+
+**Decision:** do not call this legacy XMO write path from the Android app and do not enable a band-lock button yet. First establish, from the target router's own UI/firmware, whether the Backup3g page and `networkSettings` feature are present and enabled, and whether the target's authenticated request transport exposes the same XMO operation. Until then, the old code is a lead for investigation, not an executable recipe.
