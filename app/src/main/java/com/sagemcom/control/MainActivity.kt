@@ -2488,7 +2488,7 @@ class MainActivity : Activity() {
             !rawProvider.contains("asia", ignoreCase = true) &&
             !rawProvider.contains("آسيا", ignoreCase = true)) {
             out.append("تنبيه: اسم المشغّل النصي (").append(rawProvider)
-                .append(") لا يطابق تعريف MCC/MNC 418-05؛ اعتمد الرمز الصريح لتعريف الشبكة، واعتبر الاسم النصي حقلاً منفصلاً قد يكون تسمية Firmware أو قاعدة أسماء.\\n")
+                .append(") لا يطابق تعريف MCC/MNC 418-05؛ اعتمد الرمز الصريح لتعريف الشبكة، واعتبر الاسم النصي حقلاً منفصلاً قد يكون تسمية Firmware أو قاعدة أسماء.\n")
         }
 
         // Some firmware builds expose the cellular module identity in nested
@@ -2555,7 +2555,7 @@ class MainActivity : Activity() {
         add(out, "تفعيل الواجهة كما أرسله الراوتر", lteEnabled)
         if (lteStatus.equals("Up", ignoreCase = true) &&
             lteEnabled.equals("false", ignoreCase = true)) {
-            out.append("ملاحظة: الراوتر يعرض الحالة Up وحقل enable=false معاً؛ التطبيق يعرض القيمتين كما وردتا ولا يفسر enable=false وحده على أنه انقطاع، لأن دلالة الحقل تعتمد على Firmware.\\n")
+            out.append("ملاحظة: الراوتر يعرض الحالة Up وحقل enable=false معاً؛ التطبيق يعرض القيمتين كما وردتا ولا يفسر enable=false وحده على أنه انقطاع، لأن دلالة الحقل تعتمد على Firmware.\n")
         }
         // The dedicated RSSI resources may return either an object or the
         // common one-element REST array wrapper. Search both shapes safely.
