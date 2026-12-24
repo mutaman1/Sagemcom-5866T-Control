@@ -52,3 +52,29 @@ Band preference is not a command to force carrier aggregation. CA is negotiated 
 ## Implementation decision
 
 Keep the current band page informational/read-only. Next engineering task is to establish whether the router firmware exposes a supported local AT bridge or another documented band-control API. Until then, do not add speculative URLs, AT passthrough endpoints, hidden shell paths, or fake controls.
+
+
+## Follow-up transport investigation (2026-12-25)
+
+The Quectel RG50xQ/RM5xxQ AT manual states that the module family supports AT communication over its main UART, USB modem port, and USB AT port. This is a module-level capability statement only; it does not establish that the Sagemcom F@st 5866T board routes any of those interfaces to a host-accessible connector or exposes them to its router OS.
+
+Evidence reviewed:
+
+- Quectel RG50xQ/RM5xxQ AT Commands Manual V1.2, section 1.7, AT Command Port: lists main UART, USB modem, and USB AT ports. Official document: https://www.quectel.com/content/uploads/2024/05/Quectel_RG50xQRM5xxQ_Series_AT_Commands_Manual_V1.2.pdf
+- Quectel Linux USB Driver User Guide identifies USB compositions/interfaces for RG501Q-EU, but does not prove the Sagemcom host's USB wiring, enumeration, drivers, or permissions.
+- A Quectel forum discussion for RG501Q-EU reports that band configuration is a modem command operation and warns that cell locking is distinct from band preference. Community guidance is not a substitute for this router's firmware evidence.
+
+### Required evidence before app integration
+
+1. Obtain a vendor-supported diagnostic shell or service log for this exact router firmware, with owner authorization.
+2. Inspect actual USB/PCIe enumeration and kernel/driver logs from the router host; do not assume a VID/PID, ttyUSB index, device node, or TCP port.
+3. Confirm whether a serial AT endpoint is physically routed and accessible to the router process. If not, stop: the Android app cannot reach the internal modem merely through the router's HTTP REST API.
+4. If a supported endpoint is found, verify it with read-only commands first: ATI, AT+CGMR, AT+QNWPREFCFG=?, and read forms for LTE/NR bands. Record exact responses and firmware identity.
+5. Only then design a narrowly scoped authenticated local bridge, with serialized command access, strict allow-listing, timeouts, audit logging, and readback verification. Do not expose a generic AT passthrough endpoint.
+6. Before any write, capture current modem band settings and implement a restore workflow. A band write may immediately affect service; warn that coverage or connectivity can be lost.
+
+### Current decision
+
+No Sagemcom-side AT bridge, host device path, USB/PCIe wiring, or supported service endpoint has been verified. Therefore the app's band selector remains informational and the Apply/Lock action remains disabled. Do not infer a working bridge from the Quectel module manual, USB VID/PID, successful router REST reads, or the Android phone's Wi-Fi connection.
+
+The user's router-specific BandInfo mappings are recorded as 300 = B1, 1750 = B3, and 40540 = B41; these are readback mappings only and must not be inserted as values into the Quectel AT write syntax.
