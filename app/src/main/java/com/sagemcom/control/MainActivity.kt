@@ -1172,6 +1172,8 @@ class MainActivity : Activity() {
                     "/api/v1/cellular/interface/rssi",
                     "/api/v1/cellular/interface_5g",
                     "/api/v1/cellular/interface_5g/rssi",
+                    "/api/v1/cellular/interface/network_mode",
+                    "/api/v1/cellular/interface/network_search_mode",
                     "/api/v1/cellular/provider",
                     "/api/v1/cellular/session"
                 )
