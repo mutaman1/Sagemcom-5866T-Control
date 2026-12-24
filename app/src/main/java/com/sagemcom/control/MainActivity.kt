@@ -1960,7 +1960,7 @@ class MainActivity : Activity() {
         commandCard("معلومات تجميع الحوامل", "AT+QCAINFO", "للقراءة فقط عند دعمه؛ لا نعتبره دليلاً على CA إلا إذا أعاد بيانات حوامل ثانوية فعلية.", true)
 
         content.addView(sectionTitle("أوامر تغيير النطاق — محجوبة"))
-        commandCard("تغيير نطاقات LTE — محجوب", "AT+QNWPREFCFG=\"lte_band\",<B1:B2:...>", "اسم الأمر الصحيح في دليل Quectel هو QNWPRECFG وليس QNWPREFCFG. هذا أمر كتابة يطبق الإعداد فوراً ويحفظه تلقائياً؛ بقي محجوباً حتى إثبات منفذ AT ونسخة SAGM والقيم المدعومة وخطة استرجاع.", false)
+        commandCard("تغيير نطاقات LTE — محجوب", "AT+QNWPREFCFG=\"lte_band\",<B1:B2:...>", "تمت مطابقة اسم الأمر مع دليل Quectel: QNWPREFCFG. هذا أمر كتابة يطبق الإعداد فوراً ويحفظه تلقائياً؛ بقي محجوباً حتى إثبات منفذ AT ونسخة SAGM والقيم المدعومة وخطة استرجاع.", false)
         commandCard("تغيير نطاقات 5G NSA — محجوب", "AT+QNWPREFCFG=\"nsa_nr5g_band\",<Nxx:...>", "خاص بنطاقات NR في وضع NSA. أمر تغييري فوري وفق الدليل، ولا يمكن تنفيذه بأمان قبل التحقق من Firmware والاتصال الفعلي.", false)
         commandCard("تغيير نطاقات 5G SA — محجوب", "AT+QNWPREFCFG=\"nr5g_band\",<Nxx:...>", "خاص بنطاقات NR في وضع SA. أمر تغييري فوري وفق الدليل، ولا يمكن تنفيذه بأمان قبل التحقق من Firmware والاتصال الفعلي.", false)
 
