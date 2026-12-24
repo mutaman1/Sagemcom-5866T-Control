@@ -2458,7 +2458,7 @@ class MainActivity : Activity() {
         add(out, "MNC الخام", mnc)
         add(out, "PLMN / رقم الشبكة الخام", plmn)
         if (mcc == null && mnc == null && plmn == null) {
-            out.append("لم تُرجع الواجهات المقروءة MCC أو MNC أو PLMN؛ لا يمكن حسم سبب ظهور اسم Vodafone من هذه البيانات وحدها.\\n")
+            out.append("لم تُرجع الواجهات المقروءة MCC أو MNC أو PLMN؛ لا يمكن حسم سبب ظهور اسم Vodafone من هذه البيانات وحدها.\n")
         }
 
         // Some firmware builds expose the cellular module identity in nested
