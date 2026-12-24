@@ -230,7 +230,7 @@ class MainActivity : Activity() {
         val items = listOf(
             "⌂" to "الرئيسية", "⇄" to "الاتصال", "◉" to "Wi-Fi",
             "▦" to "الأجهزة", "5G" to "4G / 5G", "◎" to "الإنترنت",
-            "◇" to "الأمان", "⚙" to "النظام"
+            "↯" to "اختبار السرعة", "◇" to "الأمان", "⚙" to "النظام"
         )
         items.forEach { (icon, item) ->
             val entry = TextView(this).apply {
@@ -278,6 +278,7 @@ class MainActivity : Activity() {
             "الإنترنت" -> internetPage()
             "الأمان" -> securityPage()
             "النظام" -> systemPage()
+            "اختبار السرعة" -> speedTestPage()
         }
     }
 
@@ -377,6 +378,107 @@ class MainActivity : Activity() {
             setTextColor(muted)
             setPadding(dp(4), dp(6), dp(4), dp(12))
         })
+    }
+
+    // Internet speed test runs directly from the phone over its current network.
+    // It deliberately uses a separate client: router cookies are never sent to the test provider.
+    private fun speedTestPage() {
+        val panel = card()
+        panel.addView(sectionTitle("اختبار سرعة الإنترنت"))
+        panel.addView(TextView(this).apply {
+            text = "قياس مباشر من الهاتف عبر Cloudflare. النتائج تتأثر بخادم الاختبار ومسار آسياسيل، ولا تغيّر إعدادات الراوتر."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(7), 0, dp(10))
+        })
+        val download = TextView(this).apply { text = "التنزيل: —"; textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(navy); setPadding(0, dp(5), 0, dp(5)) }
+        val upload = TextView(this).apply { text = "الرفع: —"; textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(navy); setPadding(0, dp(5), 0, dp(5)) }
+        val latency = TextView(this).apply { text = "Ping: —"; textSize = 14f; setTextColor(ink); setPadding(0, dp(5), 0, dp(5)) }
+        val detail = TextView(this).apply { text = "جاهز للاختبار"; textSize = 11f; setTextColor(muted); setPadding(0, dp(8), 0, dp(4)) }
+        panel.addView(download); panel.addView(upload); panel.addView(latency); panel.addView(detail)
+        val runButton = action("ابدأ اختبار السرعة") {
+            runButtonSafe(download, upload, latency, detail)
+        }
+        panel.addView(runButton)
+        content.addView(panel)
+        content.addView(TextView(this).apply {
+            text = "ملاحظة: الاختبار يستخدم كمية بيانات تقريبية تصل إلى عدة ميغابايت للتنزيل والرفع. لا يعمل كاختبار داخلي للراوتر ولا يتجاوز حدود الباقة."
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(dp(4), dp(2), dp(4), dp(12))
+        })
+    }
+
+    private val speedTestRunning = AtomicBoolean(false)
+
+    private fun runButtonSafe(download: TextView, upload: TextView, latency: TextView, detail: TextView) {
+        if (!speedTestRunning.compareAndSet(false, true)) return
+        download.text = "التنزيل: جارٍ القياس…"
+        upload.text = "الرفع: جارٍ القياس…"
+        latency.text = "Ping: جارٍ القياس…"
+        detail.text = "الاتصال بخادم القياس"
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val testClient = OkHttpClient.Builder()
+                        .connectTimeout(12, TimeUnit.SECONDS)
+                        .readTimeout(30, TimeUnit.SECONDS)
+                        .writeTimeout(30, TimeUnit.SECONDS)
+                        .followRedirects(false)
+                        .followSslRedirects(false)
+                        .build()
+
+                    fun request(url: String, body: RequestBody? = null): Pair<Long, Long> {
+                        val builder = Request.Builder().url(url)
+                            .header("Cache-Control", "no-cache, no-store")
+                            .header("Pragma", "no-cache")
+                            .header("User-Agent", "SagemcomControl-SpeedTest/1.0")
+                        if (body == null) builder.get() else builder.post(body)
+                        val started = System.nanoTime()
+                        testClient.newCall(builder.build()).execute().use { response ->
+                            if (!response.isSuccessful) error("خادم القياس أعاد HTTP ${response.code}")
+                            val stream = response.body?.byteStream() ?: error("استجابة القياس فارغة")
+                            val buffer = ByteArray(16 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val n = stream.read(buffer)
+                                if (n < 0) break
+                                total += n
+                            }
+                            val elapsed = (System.nanoTime() - started).coerceAtLeast(1L)
+                            return total to elapsed
+                        }
+                    }
+
+                    val pingSamples = mutableListOf<Long>()
+                    repeat(5) {
+                        val (_, elapsed) = request("https://speed.cloudflare.com/__down?bytes=1000")
+                        pingSamples += elapsed / 1_000_000L
+                    }
+                    val ping = pingSamples.average().toLong()
+                    val downloadResult = request("https://speed.cloudflare.com/__down?bytes=5000000")
+                    val downloadMbps = downloadResult.first * 8.0 / (downloadResult.second / 1_000_000_000.0) / 1_000_000.0
+
+                    val uploadBytes = ByteArray(1_000_000)
+                    val uploadBody = uploadBytes.toRequestBody("application/octet-stream".toMediaType())
+                    val uploadResult = request("https://speed.cloudflare.com/__up", uploadBody)
+                    val uploadMbps = uploadResult.first * 8.0 / (uploadResult.second / 1_000_000_000.0) / 1_000_000.0
+                    Triple(downloadMbps, uploadMbps, ping)
+                }
+            }
+            result.onSuccess { values ->
+                download.text = "التنزيل: %.2f Mbps".format(values.first)
+                upload.text = "الرفع: %.2f Mbps".format(values.second)
+                latency.text = "Ping تقريبي: ${values.third} ms"
+                detail.text = "اكتمل الاختبار عبر Cloudflare. أعده مرتين أو ثلاثاً للمقارنة."
+            }.onFailure { error ->
+                download.text = "التنزيل: —"
+                upload.text = "الرفع: —"
+                latency.text = "Ping: —"
+                detail.text = "تعذر الاختبار: ${error.message ?: "خطأ اتصال"}"
+            }
+            speedTestRunning.set(false)
+        }
     }
 
     private fun hostsPage() {
