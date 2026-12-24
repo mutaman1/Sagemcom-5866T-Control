@@ -2573,7 +2573,7 @@ class MainActivity : Activity() {
                     val gigabytes = bytes.toDouble() / 1_000_000_000.0
                     out.append(label).append(": ")
                         .append(String.format(java.util.Locale.US, "%.2f GB", gigabytes))
-                        .append(" (محسوبة من عداد البايت)\\n")
+                        .append(" (محسوبة من عداد البايت)\n")
                 }
             }
             findDataObject(sessionRoot)?.let { data ->
@@ -2589,7 +2589,7 @@ class MainActivity : Activity() {
                 out.append("مدة الجلسة المقروءة: ")
                     .append(days).append(" يوم، ")
                     .append(hours).append(" ساعة، ")
-                    .append(minutes).append(" دقيقة\\n")
+                    .append(minutes).append(" دقيقة\n")
             }
         }
 
