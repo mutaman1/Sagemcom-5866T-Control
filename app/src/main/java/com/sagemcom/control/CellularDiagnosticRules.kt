@@ -28,53 +28,75 @@ internal object CellularDiagnosticRules {
     fun caEvidenceLines(root: Any?, sourceLabel: String, maxEntries: Int = 30): List<String> {
         val found = linkedSetOf<String>()
         val relevantKey = Regex("^(ca(active|mode|status|supported|info|capable|enabled|state)?|ltecamode|carrieraggregation|aggregation(state|active|mode)?|scc[0-9].*|.*secondarycarrier.*)$")
-        fun walk(value: Any?, path: String, depth: Int) {
+        fun addEvidence(path: String, value: Any?) {
+            if (value == null || value == JSONObject.NULL ||
+                value is JSONObject || value is JSONArray ||
+                value is Map<*, *> || value is List<*>) return
+            val raw = value.toString().trim().take(180)
+            if (raw.isNotEmpty() && found.size < maxEntries) {
+                found.add("$sourceLabel.$path = $raw")
+            }
+        }
+        fun walk(value: Any?, path: String, depth: Int, insideCaInfo: Boolean, scUid: String?) {
             if (depth > 8 || found.size >= maxEntries) return
             when (value) {
                 is JSONObject -> {
+                    val currentScUid = value.opt("uid")?.toString()
+                        ?.takeIf { insideCaInfo && (it == "1" || it == "2") } ?: scUid
                     val keys = value.keys()
                     while (keys.hasNext() && found.size < maxEntries) {
                         val key = keys.next()
                         val child = value.opt(key)
                         val normalized = key.lowercase().filter { it in 'a'..'z' || it in '0'..'9' }
                         val childPath = if (path.isEmpty()) key else "$path.$key"
+                        val childInsideCaInfo = insideCaInfo || normalized == "cainfo"
                         val isContainer = child is JSONObject || child is JSONArray ||
                             child is Map<*, *> || child is List<*>
-                        if (relevantKey.matches(normalized) && child != null &&
-                            child != JSONObject.NULL && !isContainer) {
-                            val raw = child.toString().trim().take(180)
-                            if (raw.isNotEmpty()) found.add("$sourceLabel.$childPath = $raw")
+                        if (relevantKey.matches(normalized)) addEvidence(childPath, child)
+                        // Legacy GUI data stores SCC carriers as CAInfo.SC[uid].BandInfo/BandWidth.
+                        // Collect those fields only inside CAInfo and only for a numbered SC,
+                        // so the primary LTE BandInfo is not mislabelled as a secondary carrier.
+                        if (insideCaInfo && currentScUid != null &&
+                            normalized in setOf("bandinfo", "bandwidth")) {
+                            addEvidence("$path[SC uid=$currentScUid].$key", child)
                         }
-                        walk(child, childPath, depth + 1)
+                        if (isContainer) {
+                            walk(child, childPath, depth + 1, childInsideCaInfo, currentScUid)
+                        }
                     }
                 }
                 is Map<*, *> -> {
+                    val currentScUid = value["uid"]?.toString()
+                        ?.takeIf { insideCaInfo && (it == "1" || it == "2") } ?: scUid
                     for ((rawKey, child) in value) {
                         if (found.size >= maxEntries) break
                         val key = rawKey?.toString() ?: continue
                         val normalized = key.lowercase().filter { it in 'a'..'z' || it in '0'..'9' }
                         val childPath = if (path.isEmpty()) key else "$path.$key"
+                        val childInsideCaInfo = insideCaInfo || normalized == "cainfo"
                         val isContainer = child is JSONObject || child is JSONArray ||
                             child is Map<*, *> || child is List<*>
-                        if (relevantKey.matches(normalized) && child != null &&
-                            child != JSONObject.NULL && !isContainer) {
-                            val raw = child.toString().trim().take(180)
-                            if (raw.isNotEmpty()) found.add("$sourceLabel.$childPath = $raw")
+                        if (relevantKey.matches(normalized)) addEvidence(childPath, child)
+                        if (insideCaInfo && currentScUid != null &&
+                            normalized in setOf("bandinfo", "bandwidth")) {
+                            addEvidence("$path[SC uid=$currentScUid].$key", child)
                         }
-                        walk(child, childPath, depth + 1)
+                        if (isContainer) {
+                            walk(child, childPath, depth + 1, childInsideCaInfo, currentScUid)
+                        }
                     }
                 }
                 is JSONArray -> for (i in 0 until minOf(value.length(), 20)) {
                     if (found.size >= maxEntries) break
-                    walk(value.opt(i), "$path[$i]", depth + 1)
+                    walk(value.opt(i), "$path[$i]", depth + 1, insideCaInfo, scUid)
                 }
                 is List<*> -> for (i in value.indices.take(20)) {
                     if (found.size >= maxEntries) break
-                    walk(value[i], "$path[$i]", depth + 1)
+                    walk(value[i], "$path[$i]", depth + 1, insideCaInfo, scUid)
                 }
             }
         }
-        walk(root, "", 0)
+        walk(root, "", 0, false, null)
         return found.toList()
     }
 
