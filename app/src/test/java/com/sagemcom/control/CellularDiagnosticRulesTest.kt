@@ -63,6 +63,31 @@ class CellularDiagnosticRulesTest {
     }
 
     @Test
+    fun caEvidenceScannerFindsBandInfoAndBandwidthInsideNumberedCaInfoSecondaryCells() {
+        val payload = mapOf(
+            "cellular" to mapOf(
+                "interface" to mapOf(
+                    "BandInfo" to "1750",
+                    "CAInfo" to mapOf(
+                        "SC" to listOf(
+                            mapOf("uid" to "1", "BandInfo" to "40540", "BandWidth" to "20"),
+                            mapOf("uid" to "2", "BandInfo" to "300", "BandWidth" to "15")
+                        )
+                    )
+                )
+            )
+        )
+
+        val lines = CellularDiagnosticRules.caEvidenceLines(payload, "fixture")
+
+        assertEquals(true, lines.any { it.contains("SC uid=1].BandInfo = 40540") })
+        assertEquals(true, lines.any { it.contains("SC uid=1].BandWidth = 20") })
+        assertEquals(true, lines.any { it.contains("SC uid=2].BandInfo = 300") })
+        assertEquals(true, lines.any { it.contains("SC uid=2].BandWidth = 15") })
+        assertEquals(false, lines.any { it.contains("interface.BandInfo = 1750") })
+    }
+
+    @Test
     fun caEvidenceScannerHonorsEntryLimitAndDoesNotTreatContainersAsValues() {
         val payload = mapOf(
             "CAInfo" to mapOf("nested" to "not-a-scalar"),
