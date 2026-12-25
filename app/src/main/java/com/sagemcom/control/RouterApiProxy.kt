@@ -8,6 +8,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.net.Inet6Address
+import java.net.InetAddress
 
 /**
  * Local-only HTTP proxy between the Android UI and the Sagemcom router.
@@ -15,9 +17,16 @@ import org.json.JSONObject
  * No cloud relay, credential forwarding, retries, or guessed endpoints.
  */
 internal class RouterApiProxy(
-    private val client: OkHttpClient,
+    client: OkHttpClient,
     private val baseUrlProvider: () -> String
 ) {
+    // A router-controlled 3xx response must never make this local-only
+    // proxy follow a redirect to an Internet or otherwise untrusted host.
+    private val client: OkHttpClient = client.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+
     private fun target(path: String): HttpUrl {
         require(path.startsWith("/api/v1/")) { "Only router /api/v1 endpoints are allowed" }
         require(!path.startsWith("//") && !path.contains("\\") && !path.contains("..")) {
@@ -28,23 +37,56 @@ internal class RouterApiProxy(
             ?: throw IllegalArgumentException("Invalid router address")
         require(url.scheme == "http" || url.scheme == "https") { "Unsupported router protocol" }
         require(isLocalAddress(url.host)) {
-            "Proxy accepts only a local router address (private LAN or .local)"
+            "Proxy accepts only a local router address (private LAN or verified .local)"
         }
         return url
     }
 
     private fun isLocalAddress(host: String): Boolean {
         val h = host.lowercase()
-        if (h == "localhost" || h.endsWith(".local") || h == "::1") return true
+
+        // Hostnames are not trusted merely because they end in .local. Resolve
+        // them and require every returned address to be local, preventing a
+        // mixed/public DNS answer from being treated as a router endpoint.
+        if (h == "localhost" || h.endsWith(".local")) {
+            val addresses = runCatching { InetAddress.getAllByName(h) }.getOrNull()
+                ?: return false
+            return addresses.isNotEmpty() && addresses.all(::isLocalInetAddress)
+        }
+
+        if (h.contains(":")) {
+            val address = runCatching { InetAddress.getByName(h) }.getOrNull() ?: return false
+            return isLocalInetAddress(address)
+        }
+
         val parts = h.split(".")
-        if (parts.size != 4) return h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80:")
+        if (parts.size != 4) return false
         val octets = parts.map { it.toIntOrNull() ?: return false }
         if (octets.any { it !in 0..255 }) return false
-        return octets[0] == 10 ||
+        return isLocalIpv4(octets)
+    }
+
+    private fun isLocalInetAddress(address: InetAddress): Boolean {
+        val bytes = address.address
+        if (bytes.size == 4) {
+            val octets = bytes.map { it.toInt() and 0xff }
+            return isLocalIpv4(octets)
+        }
+        if (address !is Inet6Address) return false
+
+        val first = bytes[0].toInt() and 0xff
+        val second = bytes[1].toInt() and 0xff
+        val uniqueLocal = (first and 0xfe) == 0xfc // fc00::/7
+        val linkLocal = first == 0xfe && (second and 0xc0) == 0x80 // fe80::/10
+        return uniqueLocal || linkLocal || address.isLoopbackAddress
+    }
+
+    private fun isLocalIpv4(octets: List<Int>): Boolean =
+        octets[0] == 10 ||
             (octets[0] == 172 && octets[1] in 16..31) ||
             (octets[0] == 192 && octets[1] == 168) ||
-            (octets[0] == 169 && octets[1] == 254)
-    }
+            (octets[0] == 169 && octets[1] == 254) ||
+            octets[0] == 127
 
     private fun execute(request: Request): Pair<Int, String> {
         client.newCall(request).execute().use { response ->

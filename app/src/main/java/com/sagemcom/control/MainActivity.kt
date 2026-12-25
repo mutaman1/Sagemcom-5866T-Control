@@ -18,12 +18,15 @@ import org.json.JSONTokener
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
+private data class DeviceDiscoveryResult(val devices: MutableList<JSONObject>, val associationReadSucceeded: Boolean, val sourceNote: String)
+
 class MainActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val cookieStore = mutableListOf<Cookie>()
     private lateinit var content: LinearLayout
     private lateinit var pageTitle: TextView
     private lateinit var statusText: TextView
+    private var routerStatusTag: TextView? = null
     private lateinit var host: EditText
     private lateinit var username: EditText
     private lateinit var password: EditText
@@ -63,7 +66,13 @@ class MainActivity : Activity() {
                 cookieStore.removeAll { it.expiresAt <= System.currentTimeMillis() }
                 cookieStore.filter { it.matches(url) }
             }
-    }).connectTimeout(7, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build()
+    }).connectTimeout(7, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        // Router API proxy must never follow a redirect to a different host.
+        // This keeps router cookies/session traffic confined to the configured LAN endpoint.
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
 
     private lateinit var routerProxy: RouterApiProxy
 
@@ -123,13 +132,14 @@ class MainActivity : Activity() {
         header.addView(menuButton)
         header.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
         val liveTag = TextView(this).apply {
-            text = "●  ROUTER"
+            text = "●  غير مسجل"
             textSize = 10f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.rgb(14, 126, 104))
+            setTextColor(muted)
             setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = shape(Color.rgb(224, 247, 241), 18)
+            background = shape(Color.rgb(235, 240, 246), 18)
         }
+        routerStatusTag = liveTag
         header.addView(liveTag)
         main.addView(header)
 
@@ -220,7 +230,7 @@ class MainActivity : Activity() {
         val items = listOf(
             "⌂" to "الرئيسية", "⇄" to "الاتصال", "◉" to "Wi-Fi",
             "▦" to "الأجهزة", "5G" to "4G / 5G", "◎" to "الإنترنت",
-            "◇" to "الأمان", "⚙" to "النظام"
+            "↯" to "اختبار السرعة", "◇" to "الأمان", "⚙" to "النظام", "⌘" to "أوامر المودم"
         )
         items.forEach { (icon, item) ->
             val entry = TextView(this).apply {
@@ -268,6 +278,8 @@ class MainActivity : Activity() {
             "الإنترنت" -> internetPage()
             "الأمان" -> securityPage()
             "النظام" -> systemPage()
+            "اختبار السرعة" -> speedTestPage()
+            "أوامر المودم" -> modemCommandLabPage()
         }
     }
 
@@ -369,11 +381,264 @@ class MainActivity : Activity() {
         })
     }
 
+    // Internet speed test runs directly from the phone over its current network.
+    // It deliberately uses a separate client: router cookies are never sent to the test provider.
+    private fun speedTestPage() {
+        val panel = card()
+        panel.addView(sectionTitle("اختبار سرعة الإنترنت"))
+        panel.addView(TextView(this).apply {
+            text = "قياس مباشر من الهاتف عبر Cloudflare. النتائج تتأثر بخادم الاختبار ومسار آسياسيل، ولا تغيّر إعدادات الراوتر."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(7), 0, dp(10))
+        })
+        val download = TextView(this).apply { text = "التنزيل: —"; textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(navy); setPadding(0, dp(5), 0, dp(5)) }
+        val upload = TextView(this).apply { text = "الرفع: —"; textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(navy); setPadding(0, dp(5), 0, dp(5)) }
+        val latency = TextView(this).apply { text = "زمن استجابة HTTP: —"; textSize = 14f; setTextColor(ink); setPadding(0, dp(5), 0, dp(5)) }
+        val detail = TextView(this).apply { text = "جاهز للاختبار"; textSize = 11f; setTextColor(muted); setPadding(0, dp(8), 0, dp(4)) }
+        panel.addView(download); panel.addView(upload); panel.addView(latency); panel.addView(detail)
+        val historyPanel = card()
+        addSpeedTestHistory(historyPanel)
+        val runButton = action("ابدأ اختبار السرعة") {
+            runButtonSafe(download, upload, latency, detail, historyPanel)
+        }
+        panel.addView(runButton)
+        content.addView(panel)
+        content.addView(TextView(this).apply {
+            text = "ملاحظة: الاختبار يستهلك نحو 6 MB في كل جولة. زمن الاستجابة هنا HTTP وليس ICMP Ping. القياس من الهاتف ولا يتجاوز حدود الباقة."
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(dp(4), dp(2), dp(4), dp(12))
+        })
+        content.addView(historyPanel)
+    }
+
+    private fun saveSpeedTest(downloadMbps: Double, uploadMbps: Double, latencyMs: Long) {
+        val prefs = getSharedPreferences("speed_test_history", MODE_PRIVATE)
+        val history = runCatching { JSONArray(prefs.getString("records", "[]")) }.getOrElse { JSONArray() }
+        history.put(JSONObject().apply {
+            put("timestamp", System.currentTimeMillis())
+            put("downloadMbps", downloadMbps)
+            put("uploadMbps", uploadMbps)
+            put("httpLatencyMs", latencyMs)
+        })
+        val trimmed = JSONArray()
+        val start = (history.length() - 20).coerceAtLeast(0)
+        for (i in start until history.length()) trimmed.put(history.getJSONObject(i))
+        prefs.edit().putString("records", trimmed.toString()).apply()
+    }
+
+    private fun addSpeedTestHistory(target: LinearLayout) {
+        val prefs = getSharedPreferences("speed_test_history", MODE_PRIVATE)
+        val history = runCatching { JSONArray(prefs.getString("records", "[]")) }.getOrElse { JSONArray() }
+        target.addView(sectionTitle("ملخص وسجل اختبارات السرعة"))
+        if (history.length() == 0) {
+            target.addView(TextView(this).apply {
+                text = "لا توجد نتائج محفوظة بعد."
+                textSize = 12f
+                setTextColor(muted)
+                setPadding(0, dp(6), 0, dp(8))
+            })
+            return
+        }
+
+        val records = (0 until history.length()).mapNotNull { index ->
+            history.optJSONObject(index)?.let { item ->
+                Triple(
+                    item.optLong("timestamp"),
+                    item.optDouble("downloadMbps", Double.NaN),
+                    item.optDouble("uploadMbps", Double.NaN)
+                )
+            }
+        }.filter { it.second.isFinite() && it.third.isFinite() && it.first > 0L }
+
+        if (records.isNotEmpty()) {
+            val chartRecords = records.takeLast(10)
+            val chartMax = chartRecords.flatMap { listOf(it.second, it.third) }.maxOrNull()?.coerceAtLeast(0.01) ?: 0.01
+            target.addView(TextView(this).apply {
+                text = "مخطط آخر ${chartRecords.size} اختبارات (Mbps)"
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(navy)
+                setPadding(0, dp(4), 0, dp(6))
+            })
+            chartRecords.forEachIndexed { index, record ->
+                val dateLabel = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+                    .format(java.util.Date(record.first))
+                target.addView(TextView(this).apply {
+                    text = "اختبار ${index + 1} • $dateLabel"
+                    textSize = 10f
+                    setTextColor(muted)
+                    setPadding(0, dp(5), 0, dp(2))
+                })
+                fun addSpeedBar(label: String, speed: Double) {
+                    val line = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    line.addView(TextView(this@MainActivity).apply {
+                        text = label
+                        textSize = 10f
+                        setTextColor(ink)
+                    }, LinearLayout.LayoutParams(dp(48), -2))
+                    val bar = ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                        max = 1000
+                        progress = ((speed.coerceAtLeast(0.0) / chartMax) * 1000).toInt().coerceIn(0, 1000)
+                        isIndeterminate = false
+                    }
+                    line.addView(bar, LinearLayout.LayoutParams(0, dp(8), 1f).apply {
+                        marginStart = dp(6)
+                        marginEnd = dp(8)
+                    })
+                    line.addView(TextView(this@MainActivity).apply {
+                        text = "%.1f".format(speed)
+                        textSize = 10f
+                        setTextColor(ink)
+                    })
+                    target.addView(line)
+                }
+                addSpeedBar("تنزيل", record.second)
+                addSpeedBar("رفع", record.third)
+            }
+            target.addView(View(this).apply {
+                setBackgroundColor(Color.rgb(232, 238, 245))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply {
+                    topMargin = dp(10)
+                    bottomMargin = dp(10)
+                }
+            })
+
+            val averageDownload = records.map { it.second }.average()
+            val averageUpload = records.map { it.third }.average()
+            val bestDownload = records.maxOf { it.second }
+            val bestUpload = records.maxOf { it.third }
+            target.addView(TextView(this).apply {
+                text = "متوسط آخر ${records.size} اختبار: تنزيل %.2f Mbps • رفع %.2f Mbps\nأفضل نتيجة: تنزيل %.2f Mbps • رفع %.2f Mbps".format(
+                    averageDownload, averageUpload, bestDownload, bestUpload
+                )
+                textSize = 12f
+                setTextColor(ink)
+                setPadding(0, dp(8), 0, dp(10))
+            })
+
+            val calendar = java.util.Calendar.getInstance()
+            val morning = records.filter {
+                calendar.timeInMillis = it.first
+                calendar.get(java.util.Calendar.HOUR_OF_DAY) in 5..11
+            }
+            val evening = records.filter {
+                calendar.timeInMillis = it.first
+                calendar.get(java.util.Calendar.HOUR_OF_DAY) in 17..23
+            }
+            fun averageText(values: List<Triple<Long, Double, Double>>, selector: (Triple<Long, Double, Double>) -> Double): String =
+                if (values.isEmpty()) "لا توجد قياسات" else "%.2f Mbps".format(values.map(selector).average())
+
+            target.addView(TextView(this).apply {
+                text = "مقارنة أوقات القياس (حسب النتائج المحفوظة)\nالصباح 05:00–11:59 — تنزيل: ${averageText(morning) { it.second }}، رفع: ${averageText(morning) { it.third }}\nالمساء 17:00–23:59 — تنزيل: ${averageText(evening) { it.second }}، رفع: ${averageText(evening) { it.third }}"
+                textSize = 11f
+                setTextColor(muted)
+                setPadding(0, 0, 0, dp(10))
+            })
+        }
+
+        for (i in history.length() - 1 downTo 0) {
+            val item = history.optJSONObject(i) ?: continue
+            val date = java.text.DateFormat.getDateTimeInstance(
+                java.text.DateFormat.SHORT, java.text.DateFormat.SHORT
+            ).format(java.util.Date(item.optLong("timestamp")))
+            target.addView(TextView(this).apply {
+                text = "${date} | ↓ %.2f Mbps | ↑ %.2f Mbps | HTTP %d ms".format(
+                    item.optDouble("downloadMbps"), item.optDouble("uploadMbps"), item.optLong("httpLatencyMs")
+                )
+                textSize = 12f
+                setTextColor(ink)
+                setPadding(0, dp(8), 0, dp(8))
+            })
+        }
+    }
+
+    private val speedTestRunning = AtomicBoolean(false)
+
+    private fun runButtonSafe(download: TextView, upload: TextView, latency: TextView, detail: TextView, historyPanel: LinearLayout) {
+        if (!speedTestRunning.compareAndSet(false, true)) return
+        download.text = "التنزيل: جارٍ القياس…"
+        upload.text = "الرفع: جارٍ القياس…"
+        latency.text = "زمن استجابة HTTP: جارٍ القياس…"
+        detail.text = "الاتصال بخادم القياس"
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val testClient = OkHttpClient.Builder()
+                        .connectTimeout(12, TimeUnit.SECONDS)
+                        .readTimeout(30, TimeUnit.SECONDS)
+                        .writeTimeout(30, TimeUnit.SECONDS)
+                        .followRedirects(false)
+                        .followSslRedirects(false)
+                        .build()
+
+                    fun request(url: String, body: RequestBody? = null): Pair<Long, Long> {
+                        val builder = Request.Builder().url(url)
+                            .header("Cache-Control", "no-cache, no-store")
+                            .header("Pragma", "no-cache")
+                            .header("User-Agent", "SagemcomControl-SpeedTest/1.0")
+                        if (body == null) builder.get() else builder.post(body)
+                        val started = System.nanoTime()
+                        testClient.newCall(builder.build()).execute().use { response ->
+                            if (!response.isSuccessful) error("خادم القياس أعاد HTTP ${response.code}")
+                            val stream = response.body?.byteStream() ?: error("استجابة القياس فارغة")
+                            val buffer = ByteArray(16 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val n = stream.read(buffer)
+                                if (n < 0) break
+                                total += n
+                            }
+                            val elapsed = (System.nanoTime() - started).coerceAtLeast(1L)
+                            // For uploads, measure bytes sent (request body), not the tiny response body.
+                            val transferred = if (body != null && body.contentLength() >= 0L) body.contentLength() else total
+                            return transferred to elapsed
+                        }
+                    }
+
+                    val pingSamples = mutableListOf<Long>()
+                    repeat(5) {
+                        val (_, elapsed) = request("https://speed.cloudflare.com/__down?bytes=1000")
+                        pingSamples += elapsed / 1_000_000L
+                    }
+                    val ping = pingSamples.average().toLong()
+                    val downloadResult = request("https://speed.cloudflare.com/__down?bytes=5000000")
+                    val downloadMbps = downloadResult.first * 8.0 / (downloadResult.second / 1_000_000_000.0) / 1_000_000.0
+
+                    val uploadBytes = ByteArray(1_000_000)
+                    val uploadBody = uploadBytes.toRequestBody("application/octet-stream".toMediaType())
+                    val uploadResult = request("https://speed.cloudflare.com/__up", uploadBody)
+                    val uploadMbps = uploadResult.first * 8.0 / (uploadResult.second / 1_000_000_000.0) / 1_000_000.0
+                    Triple(downloadMbps, uploadMbps, ping)
+                }
+            }
+            result.onSuccess { values ->
+                download.text = "التنزيل: %.2f Mbps".format(values.first)
+                upload.text = "الرفع: %.2f Mbps".format(values.second)
+                latency.text = "متوسط استجابة HTTP: ${values.third} ms"
+                detail.text = "اكتمل الاختبار عبر Cloudflare. أعده مرتين أو ثلاثاً للمقارنة."
+                saveSpeedTest(values.first, values.second, values.third)
+                historyPanel.removeAllViews()
+                addSpeedTestHistory(historyPanel)
+            }.onFailure { error ->
+                download.text = "التنزيل: —"
+                upload.text = "الرفع: —"
+                latency.text = "زمن استجابة HTTP: —"
+                detail.text = "تعذر الاختبار: ${error.message ?: "خطأ اتصال"}"
+            }
+            speedTestRunning.set(false)
+        }
+    }
+
     private fun hostsPage() {
         val panel = card()
         panel.addView(sectionTitle("الأجهزة المتصلة"))
         panel.addView(TextView(this).apply {
-            text = "قراءة قائمة الأجهزة من الراوتر عبر GET /api/v1/hosts. يتم تمييز الأجهزة النشطة عن غير النشطة."
+            text = "اعرض الأجهزة المتصلة حالياً، مع تمييز الأجهزة النشطة ونوع اتصالها عند توفر البيانات."
             textSize = 12f
             setTextColor(muted)
             setPadding(0, dp(6), 0, dp(10))
@@ -388,7 +653,7 @@ class MainActivity : Activity() {
     private fun loadHosts(target: LinearLayout) {
         target.removeAllViews()
         target.addView(TextView(this).apply {
-            text = "جارٍ قراءة الأجهزة وقوائم الاتصال المباشر..."
+            text = "جارٍ قراءة الأجهزة من قوائم الراوتر..."
             textSize = 13f
             setTextColor(ink)
             setPadding(dp(8), dp(12), dp(8), dp(12))
@@ -396,24 +661,60 @@ class MainActivity : Activity() {
         scope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 runCatching {
-                    fun parseHostList(body: String): JSONArray {
+                    fun collectMacEntries(value: Any?, out: MutableList<JSONObject>) {
+                        when (value) {
+                            is JSONArray -> {
+                                for (i in 0 until value.length()) collectMacEntries(value.opt(i), out)
+                            }
+                            is JSONObject -> {
+                                val mac = sequenceOf("macaddress", "mac", "MACAddress", "MacAddress", "PhysAddress", "physicalAddress")
+                                    .map { value.optString(it).trim() }
+                                    .firstOrNull { Regex("^[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}$").matches(it) }
+                                if (mac != null) out.add(JSONObject(value.toString()))
+                                val keys = value.keys()
+                                while (keys.hasNext()) collectMacEntries(value.opt(keys.next()), out)
+                            }
+                        }
+                    }
+
+                    fun normalizeDevice(device: JSONObject) {
+                        val mac = sequenceOf("macaddress", "mac", "MACAddress", "MacAddress", "PhysAddress", "physicalAddress")
+                            .map { device.optString(it).trim().uppercase().replace('-', ':') }
+                            .firstOrNull { Regex("^[0-9A-F]{2}(:[0-9A-F]{2}){5}$").matches(it) }.orEmpty()
+                        if (mac.isNotBlank()) device.put("macaddress", mac)
+                        if (device.optString("hostname").isBlank()) {
+                            val name = sequenceOf("hostname", "host_name", "name", "deviceName")
+                                .map { device.optString(it).trim() }.firstOrNull { it.isNotBlank() }
+                            if (name != null) device.put("hostname", name)
+                        }
+                        if (device.optString("ipaddress").isBlank()) {
+                            val ip = sequenceOf("ipaddress", "ip", "ip_address", "IPv4Address")
+                                .map { device.optString(it).trim() }.firstOrNull { it.isNotBlank() }
+                            if (ip != null) device.put("ipaddress", ip)
+                        }
+                    }
+
+                    val devicesByMac = linkedMapOf<String, JSONObject>()
+                    var hostsStatus = "لم تُقرأ قائمة hosts"
+                    runCatching {
+                        val (code, body) = get("/api/v1/hosts")
+                        if (code !in 200..299) error("HTTP $code")
                         val root = JSONTokener(body).nextValue()
                         val first = if (root is JSONArray) root.optJSONObject(0) else root as? JSONObject
-                        return first?.optJSONObject("hosts")?.optJSONArray("list")
-                            ?: throw IllegalStateException("الاستجابة لا تحتوي على hosts.list")
-                    }
+                        val hostList = first?.optJSONObject("hosts")?.optJSONArray("list")
+                            ?: error("استجابة hosts لا تحتوي على hosts.list")
+                        for (i in 0 until hostList.length()) {
+                            hostList.optJSONObject(i)?.let { device ->
+                                normalizeDevice(device)
+                                val mac = device.optString("macaddress")
+                                if (mac.isNotBlank()) devicesByMac[mac] = JSONObject(device.toString())
+                            }
+                        }
+                        hostsStatus = "قائمة hosts: HTTP 200"
+                    }.onFailure { hostsStatus = "قائمة hosts غير متاحة: ${it.message.orEmpty()}" }
 
-                    val (hostCode, hostBody) = get("/api/v1/hosts")
-                    if (hostCode !in 200..299) throw IllegalStateException("hosts HTTP $hostCode: " + hostBody.take(300))
-                    val hostList = parseHostList(hostBody)
-                    val devices = mutableListOf<JSONObject>()
-                    for (i in 0 until hostList.length()) {
-                        hostList.optJSONObject(i)?.let { devices.add(JSONObject(it.toString())) }
-                    }
-
-                    // Association lists represent current Wi-Fi associations more reliably
-                    // than the cached "active" flag in /hosts on this firmware.
                     val bandByMac = mutableMapOf<String, String>()
+                    val associationNotes = mutableListOf<String>()
                     var associationReadSucceeded = false
                     listOf(
                         "/api/v1/wireless/assoclist24" to "2.4 GHz",
@@ -421,17 +722,33 @@ class MainActivity : Activity() {
                     ).forEach { (path, label) ->
                         runCatching {
                             val (code, body) = get(path)
-                            if (code !in 200..299) return@runCatching
-                            val assocList = parseHostList(body)
+                            if (code !in 200..299) error("HTTP $code")
+                            val root = JSONTokener(body).nextValue()
+                            val entries = mutableListOf<JSONObject>()
+                            collectMacEntries(root, entries)
                             associationReadSucceeded = true
-                            for (index in 0 until assocList.length()) {
-                                val entry = assocList.optJSONObject(index) ?: continue
-                                val mac = entry.optString("macaddress").trim().uppercase()
-                                if (mac.isNotBlank()) bandByMac[mac] = label
+                            entries.forEach { entry ->
+                                normalizeDevice(entry)
+                                val mac = entry.optString("macaddress")
+                                if (mac.isNotBlank()) {
+                                    bandByMac[mac] = label
+                                    val merged = devicesByMac[mac] ?: JSONObject()
+                                    val keys = entry.keys()
+                                    while (keys.hasNext()) {
+                                        val key = keys.next()
+                                        if (!merged.has(key) || merged.optString(key).isBlank()) merged.put(key, entry.opt(key))
+                                    }
+                                    normalizeDevice(merged)
+                                    merged.put("_associatedNow", true)
+                                    merged.put("_verifiedWifiBand", label)
+                                    devicesByMac[mac] = merged
+                                }
                             }
-                        }
+                            associationNotes.add("$label: HTTP 200، عُثر على ${entries.size} سجل")
+                        }.onFailure { associationNotes.add("$label: ${it.message.orEmpty()}") }
                     }
 
+                    val devices = devicesByMac.values.toMutableList()
                     devices.forEach { device ->
                         val mac = device.optString("macaddress").trim().uppercase()
                         val band = bandByMac[mac]
@@ -439,37 +756,36 @@ class MainActivity : Activity() {
                         device.put("_associatedNow", band != null)
                     }
                     devices.sortWith(compareByDescending<JSONObject> {
-                        if (associationReadSucceeded) it.optBoolean("_associatedNow") else isDeviceActive(it)
+                        associationReadSucceeded && it.optBoolean("_associatedNow")
                     }.thenBy { it.optString("hostname").lowercase() })
-                    Triple(devices, associationReadSucceeded, bandByMac.size)
+                    DeviceDiscoveryResult(devices, associationReadSucceeded, (listOf(hostsStatus) + associationNotes).joinToString(" • "))
                 }
             }
             if (currentPage != "الأجهزة") return@launch
             target.removeAllViews()
-            outcome.onSuccess { (devices, associationReadSucceeded, associatedCount) ->
-                val connectedCount = if (associationReadSucceeded) associatedCount else devices.count { isDeviceActive(it) }
+            outcome.onSuccess { discovery ->
+                val devices = discovery.devices
+                val associationReadSucceeded = discovery.associationReadSucceeded
+                val sourceNote = discovery.sourceNote
+                val liveDevices = devices.filter {
+                    associationReadSucceeded && it.optBoolean("_associatedNow")
+                }
+                val oldDevices = devices.filterNot { liveDevices.contains(it) }
                 val summary = card()
                 summary.addView(TextView(this@MainActivity).apply {
-                    text = "الأجهزة المسجلة: ${devices.size}    متصلة عبر Wi-Fi الآن: ${connectedCount}"
+                    text = "الأجهزة المكتشفة: ${devices.size}    " +
+                        if (associationReadSucceeded) "متصلة عبر Wi-Fi الآن: ${liveDevices.size}" else "حالة الاتصال عبر Wi-Fi: غير متاحة"
                     textSize = 14f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(navy)
                 })
                 summary.addView(TextView(this@MainActivity).apply {
-                    text = if (associationReadSucceeded)
-                        "تم تحديد الاتصال المباشر من قوائم الراوتر 2.4 و5 GHz."
-                    else
-                        "تعذر قراءة قوائم الارتباط؛ عُرضت الحالة الاحتياطية من hosts.active."
+                    text = sourceNote
                     textSize = 11f
                     setTextColor(muted)
                     setPadding(0, dp(5), 0, 0)
                 })
                 target.addView(summary)
-
-                val liveDevices = devices.filter {
-                    if (associationReadSucceeded) it.optBoolean("_associatedNow") else isDeviceActive(it)
-                }
-                val oldDevices = devices.filterNot { liveDevices.contains(it) }
 
                 fun renderDevice(device: JSONObject, currentlyAssociated: Boolean) {
                     val name = device.optString("hostname").ifBlank { "جهاز بدون اسم" }
@@ -485,8 +801,13 @@ class MainActivity : Activity() {
                         setTextColor(navy)
                     })
                     item.addView(TextView(this@MainActivity).apply {
-                        text = (if (currentlyAssociated) "● متصل الآن" else "○ جهاز محفوظ / غير متصل") +
-                            "    •    $link" + if (band.isNotBlank()) "    •    Wi-Fi $band" else ""
+                        val connectionLabel = when {
+                            currentlyAssociated -> "● متصل الآن"
+                            associationReadSucceeded -> "○ غير مرتبط الآن"
+                            else -> "○ حالة الاتصال غير مؤكدة"
+                        }
+                        text = connectionLabel + "    •    $link" +
+                            if (band.isNotBlank()) "    •    Wi-Fi $band" else ""
                         textSize = 12f
                         setTextColor(if (currentlyAssociated) Color.rgb(24, 130, 80) else muted)
                         setPadding(0, dp(5), 0, dp(7))
@@ -496,8 +817,10 @@ class MainActivity : Activity() {
                         textSize = 12f
                         setTextColor(ink)
                     })
-                    val normalizedMac = mac.trim().uppercase()
-                    if (band.isNotBlank() && Regex("^[0-9A-F]{2}(:[0-9A-F]{2}){5}$").matches(normalizedMac)) {
+                    val normalizedMac = MacAddress.normalizeUnicast(mac)
+                    // A missing Wi-Fi band label must not hide the block action.
+                    // Only offer the shortcut for devices confirmed associated now.
+                    if (currentlyAssociated && normalizedMac != null) {
                         item.addView(action("حظر هذا الجهاز عبر Wi-Fi") {
                             pendingAclMac = normalizedMac
                             pendingAclDeviceName = name
@@ -507,30 +830,41 @@ class MainActivity : Activity() {
                     target.addView(item)
                 }
 
-                if (liveDevices.isEmpty()) {
+                if (liveDevices.isNotEmpty()) {
+                    target.addView(sectionTitle("الأجهزة المتصلة الآن"))
+                    liveDevices.forEach { renderDevice(it, true) }
+                } else {
                     target.addView(TextView(this@MainActivity).apply {
-                        text = "لم تظهر أجهزة مرتبطة حالياً بقوائم Wi-Fi. تحقق من أن الهاتف متصل بشبكة الراوتر."
+                        text = if (devices.isEmpty())
+                            "لم يتمكن الراوتر من إرجاع أجهزة من واجهات hosts وWi-Fi. لم يتم تغيير أي إعداد."
+                        else if (associationReadSucceeded) "لم تظهر أجهزة مرتبطة الآن؛ عُرضت السجلات غير المؤكدة أدناه."
+                        else "تعذر تأكيد الأجهزة المتصلة؛ عُرضت السجلات دون تصنيفها كمتصلة."
                         textSize = 12f
                         setTextColor(muted)
                         setPadding(dp(8), dp(10), dp(8), dp(10))
                     })
-                } else {
-                    target.addView(sectionTitle("الأجهزة المتصلة الآن"))
-                    liveDevices.forEach { renderDevice(it, true) }
                 }
                 if (oldDevices.isNotEmpty()) {
                     target.addView(sectionTitle("أجهزة محفوظة سابقاً — غير متصلة"))
                     oldDevices.forEach { renderDevice(it, false) }
                 }
+                if (!associationReadSucceeded) {
+                    target.addView(TextView(this@MainActivity).apply {
+                        text = "لم تُرجع واجهات ارتباط Wi-Fi بيانات قابلة للتحقق. لذلك لن يصنّف التطبيق أي جهاز على أنه متصل الآن، حتى لو ظهر في قائمة hosts. جرّب التحديث لاحقاً أو استخدم صفحة الأجهزة في واجهة الراوتر."
+                        textSize = 11f
+                        setTextColor(muted)
+                        setPadding(dp(4), dp(4), dp(8), dp(12))
+                    })
+                }
                 target.addView(TextView(this@MainActivity).apply {
-                    text = "ملاحظة: نطاق Wi-Fi يظهر فقط عند وجود MAC مطابق في قائمة الارتباط الخاصة بذلك النطاق. الأجهزة السلكية لا تُصنّف ضمن قوائم Wi-Fi."
+                    text = "ملاحظة: ظهور قاعدة ACL لا يثبت وحده انقطاع الإنترنت عن الجهاز؛ يجب التحقق من انقطاع Wi-Fi فعلياً بعد الحظر."
                     textSize = 11f
                     setTextColor(muted)
                     setPadding(dp(4), dp(4), dp(4), dp(12))
                 })
             }.onFailure { error ->
                 target.addView(TextView(this@MainActivity).apply {
-                    text = "تعذر تحميل الأجهزة: ${error.message}\nتأكد من اتصال الهاتف بالراوتر ومن تسجيل الدخول في التطبيق."
+                    text = "تعذر تحميل قوائم الأجهزة: ${error.message.orEmpty()}\nلم يتم تغيير أي إعداد. أعد المحاولة بعد التأكد من تسجيل الدخول."
                     textSize = 13f
                     setTextColor(Color.rgb(170, 55, 55))
                     setPadding(dp(8), dp(12), dp(8), dp(12))
@@ -539,48 +873,32 @@ class MainActivity : Activity() {
         }
     }
 
-    // Router firmware may omit an explicit "active" flag and expose only DHCP lease time.
-    private fun isDeviceActive(device: JSONObject): Boolean {
-        val active = device.opt("active")
-        if (active != null && active != JSONObject.NULL) {
-            when (active) {
-                is Boolean -> return active
-                is Number -> return active.toInt() != 0
-                is String -> when (active.trim().lowercase()) {
-                    "true", "1", "yes", "connected", "online", "active" -> return true
-                    "false", "0", "no", "disconnected", "offline", "inactive" -> return false
-                }
-            }
-        }
-
-        val status = device.optString("status", "").trim().lowercase()
-        if (status in setOf("connected", "online", "active")) return true
-        if (status in setOf("disconnected", "offline", "inactive")) return false
-
-        val leaseValue = device.opt("lease")
-        val leaseSeconds = when (leaseValue) {
-            is Number -> leaseValue.toLong()
-            is String -> leaseValue.trim().toLongOrNull()
-            else -> null
-        }
-        return leaseSeconds != null && leaseSeconds > 0L
-    }
-
     private fun cellularPage() {
         val intro = card()
         intro.addView(sectionTitle("شبكة الهاتف 4G / 5G"))
         intro.addView(TextView(this).apply {
-            text = "قراءة مباشرة من واجهات Sagemcom. اضغط تحديث لجلب نوع الشبكة والإشارة والواجهات المتاحة."
+            text = "تابع اتصال 4G وقوة الإشارة والنطاق ودمج الترددات. حدّث البيانات لعرض آخر قراءة متاحة من الراوتر."
             textSize = 13f
             setTextColor(muted)
             setPadding(0, dp(6), 0, dp(10))
         })
         val result = TextView(this).apply {
             text = "لم يتم جلب بيانات الشبكة بعد."
-            textSize = 13f
+            textSize = 14f
             setTextColor(ink)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = shape(pale, 14)
         }
+        var lastNetworkDetails = ""
+        var showingNetworkDetails = false
+        lateinit var detailsButton: Button
+        detailsButton = action("عرض التفاصيل") {
+            if (lastNetworkDetails.isBlank()) return@action
+            showingNetworkDetails = !showingNetworkDetails
+            result.text = if (showingNetworkDetails) lastNetworkDetails else friendlyNetworkSummary(lastNetworkDetails)
+            detailsButton.text = if (showingNetworkDetails) "إخفاء التفاصيل" else "عرض التفاصيل"
+        }
+        detailsButton.isEnabled = false
         intro.addView(action("تحديث بيانات 4G / 5G") {
             if (!routerSessionReady) {
                 result.text = "سجّل الدخول إلى الراوتر أولاً من قسم الاتصال؛ لم تُرسل أي طلبات قراءة محمية."
@@ -607,40 +925,39 @@ class MainActivity : Activity() {
                         }
                     }
                 }
-                if (currentPage == "4G / 5G") result.text = summarizeNetwork(responses)
-            }
-        })
-        intro.addView(result)
-
-        val xmoProbeResult = TextView(this).apply {
-            text = "فحص توافق XMO القديم لم يُنفّذ بعد."
-            textSize = 12f
-            setTextColor(muted)
-            setPadding(0, dp(8), 0, dp(4))
-        }
-        intro.addView(action("فحص وجود واجهة XMO القديمة (قراءة فقط)") {
-            xmoProbeResult.text = "جارٍ إرسال طلب GET فقط إلى /cgi/json-req؛ لن يتم تسجيل دخول جديد أو تغيير إعدادات."
-            scope.launch {
-                val probe = withContext(Dispatchers.IO) { runCatching { get("/cgi/json-req") } }
                 if (currentPage == "4G / 5G") {
-                    xmoProbeResult.text = probe.fold({ (code, _) ->
-                        when (code) {
-                            404 -> "XMO legacy: HTTP 404 — المسار غير متاح على واجهة الويب الحالية."
-                            405 -> "XMO legacy: HTTP 405 — المسار معروف لكن GET غير مسموح؛ هذا لا يثبت أن XMO يعمل."
-                            400 -> "XMO legacy: HTTP 400 — المسار استجاب لكنه يتطلب طلباً بصيغة أخرى؛ لم تتم المصادقة ولم تُرسل أي عملية قراءة/كتابة."
-                            401, 403 -> "XMO legacy: HTTP $code — المسار يستجيب لكنه يتطلب صلاحية/مصادقة."
-                            in 200..299 -> "XMO legacy: HTTP $code — استجاب المسار لطلب GET، لكن هذا وحده لا يثبت دعم XPath."
-                            else -> "XMO legacy: HTTP $code — نتيجة غير حاسمة."
-                        }
-                    }, { "تعذر فحص XMO legacy: ${it.message}" })
+                    lastNetworkDetails = summarizeNetwork(responses)
+                    showingNetworkDetails = false
+                    result.text = friendlyNetworkSummary(lastNetworkDetails)
+                    detailsButton.isEnabled = true
+                    detailsButton.text = if (showingNetworkDetails) "إخفاء التفاصيل" else "عرض التفاصيل"
                 }
             }
         })
-        intro.addView(xmoProbeResult)
+        intro.addView(result)
+        intro.addView(detailsButton)
+
+        intro.addView(TextView(this).apply {
+            text = "واجهة XMO القديمة غير متاحة على هذا البرنامج الثابت: سبق أن أعاد المسار /cgi/json-req استجابة HTTP 404. لذلك لا يرسل التطبيق طلبات XMO ولا يحاول تنفيذ أوامر كتابة قديمة؛ يستخدم فقط واجهات REST المحلية الموثقة."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(8), 0, dp(4))
+        })
         content.addView(intro)
 
+        val modemCard = card()
+        modemCard.addView(sectionTitle("وحدة المودم الداخلية"))
+        modemCard.addView(statusLine("طراز المودم", "Quectel RG501Q — حسب تأكيد المستخدم", true))
+        modemCard.addView(TextView(this).apply {
+            text = "هذا تعريف زوّدتنا به أنت، وليس قراءة تلقائية من الراوتر. فحص ملفات واجهة Sagemcom المتاحة لم يُظهر قناة AT موثقة أو واجهة لتمرير أوامر المودم؛ لذلك تبقى أوامر قفل B3/B41 ونطاقات NR والتحكم اليدوي في CA غير مفعّلة. تستمر قراءة بيانات LTE/5G عبر REST عندما يتيحها الراوتر."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(7), 0, dp(4))
+        })
+        content.addView(modemCard)
+
         val modeCard = card()
-        modeCard.addView(sectionTitle("وضع الشبكة (API رسمي من الراوتر)"))
+        modeCard.addView(sectionTitle("وضع الاتصال بالشبكة"))
         modeCard.addView(TextView(this).apply {
             text = "هذه الخيارات تغيّر وضع الاتصال العام فقط، ولا تقفل نطاق LTE بعينه ولا تضمن تشغيل 5G أو CA."
             textSize = 12f
@@ -675,8 +992,12 @@ class MainActivity : Activity() {
         }
         modeCard.addView(action("قراءة أوضاع الشبكة الحالية") {
             if (!routerSessionReady) {
+                loadedNetworkMode = null
                 modeStatus.text = "سجّل الدخول إلى الراوتر أولاً."
             } else {
+                // Never treat a missing or unfamiliar router value as Auto.
+                // A fresh, validated read is required before the save action can run.
+                loadedNetworkMode = null
                 modeStatus.text = "جارٍ قراءة الإعدادات..."
                 scope.launch {
                     val result = withContext(Dispatchers.IO) {
@@ -688,26 +1009,35 @@ class MainActivity : Activity() {
                             }
                             val modeRoot = JSONTokener(modeBody).nextValue()
                             val searchRoot = JSONTokener(searchBody).nextValue()
-                            val mode = when (modeRoot) {
-                                is JSONObject -> modeRoot.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_mode", "Auto")
-                                is JSONArray -> modeRoot.optJSONObject(0)?.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_mode", "Auto")
-                                else -> "Auto"
-                            } ?: "Auto"
-                            val search = when (searchRoot) {
-                                is JSONObject -> searchRoot.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_search_mode", "Auto")
-                                is JSONArray -> searchRoot.optJSONObject(0)?.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_search_mode", "Auto")
-                                else -> "Auto"
-                            } ?: "Auto"
+                            val modeRaw = when (modeRoot) {
+                                is JSONObject -> modeRoot.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_mode")
+                                is JSONArray -> modeRoot.optJSONObject(0)?.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_mode")
+                                else -> null
+                            }?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+                                ?: error("استجابة الراوتر لا تحتوي على network_mode صريح.")
+                            val searchRaw = when (searchRoot) {
+                                is JSONObject -> searchRoot.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_search_mode")
+                                is JSONArray -> searchRoot.optJSONObject(0)?.optJSONObject("cellular")?.optJSONObject("interface")?.optString("network_search_mode")
+                                else -> null
+                            }?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+                                ?: error("استجابة الراوتر لا تحتوي على network_search_mode صريح.")
+                            val mode = modeRaw.takeIf { it in networkModeOptions }
+                                ?: error("قيمة network_mode غير معروفة لهذا التطبيق: $modeRaw")
+                            val search = searchRaw.takeIf { it in searchModeOptions }
+                                ?: error("قيمة network_search_mode غير معروفة لهذا التطبيق: $searchRaw")
                             mode to search
                         }
                     }
                     if (currentPage == "4G / 5G") {
                         result.onSuccess { (mode, search) ->
                             loadedNetworkMode = mode
-                            networkModeSpinner.setSelection(networkModeOptions.indexOf(mode).coerceAtLeast(0))
-                            searchModeSpinner.setSelection(searchModeOptions.indexOf(search).coerceAtLeast(0))
-                            modeStatus.text = "القيم الحالية: network_mode=$mode | network_search_mode=$search (قراءة فقط)"
-                        }.onFailure { modeStatus.text = "تعذر القراءة: ${it.message}" }
+                            networkModeSpinner.setSelection(networkModeOptions.indexOf(mode))
+                            searchModeSpinner.setSelection(searchModeOptions.indexOf(search))
+                            modeStatus.text = "القيم المقروءة والمؤكدة: network_mode=$mode | network_search_mode=$search (قراءة)"
+                        }.onFailure {
+                            loadedNetworkMode = null
+                            modeStatus.text = "تعذر تأكيد الإعدادات؛ الحفظ متوقف: ${it.message}"
+                        }
                     }
                 }
             }
@@ -803,7 +1133,7 @@ class MainActivity : Activity() {
         bandGroup("5G • NR NSA", "n1 — 2100 MHz\nn3 — 1800 MHz\nn5 — 850 MHz\nn7 — 2600 MHz\nn8 — 900 MHz\nn20 — 800 MHz\nn28 — 700 MHz\nn38 — 2600 MHz\nn40 — 2300 MHz\nn41 — 2500 MHz\nn77 — 3300–4200 MHz\nn78 — 3300–3800 MHz (بحسب إصدار المودم والملف التشغيلي)")
         bandGroup("5G • NR SA", "n1 / n3 / n5 / n7 / n8 / n20 / n28 / n38 / n40 / n41 / n77 / n78 (3500 MHz)")
         bands.addView(TextView(this).apply {
-            text = "مهم: هذه قائمة مرجعية وليست نتيجة فحص مباشرة لجهازك، ولا تعني أن شبكة آسياسيل تبث كل هذه النطاقات في منطقتك. لا يمكن تحديد النطاق الحالي من bandinfo=1750 وحدها دون جدول ترميز موثوق."
+            text = "مهم: هذه قائمة مرجعية وليست نتيجة فحص مباشرة لجهازك، ولا تعني أن شبكة آسياسيل تبث كل هذه النطاقات في منطقتك. في هذا الراوتر فقط، فسّرنا BandInfo=1750 على أنه B3 وBandInfo=40540 على أنه B41 وفق القيم التي زودتنا بها؛ لا تُعمّم هذه التحويلات على أجهزة أو إصدارات Firmware أخرى."
             textSize = 12f
             setTextColor(Color.rgb(170, 90, 30))
             setPadding(0, dp(4), 0, dp(8))
@@ -816,140 +1146,65 @@ class MainActivity : Activity() {
         })
         content.addView(bands)
 
-        // Local band preference UI only; this firmware has no verified band-lock write route.
-        val bandLock = card()
-        bandLock.addView(sectionTitle("اختيار نطاقات LTE / 5G (تجريبي)"))
-        bandLock.addView(TextView(this).apply {
-            text = "حدد النطاقات التي تفضلها كقائمة داخل التطبيق. هذا الاختيار لا يغيّر الراوتر ولا يرسل أوامر. واجهة الكتابة الخاصة بقفل النطاقات غير مثبتة على Firmware SGJy100058."
+        // Multi-select is a local planning control only. No router write is issued
+        // until a supported Sagemcom-to-modem command transport is verified.
+        val bandLockCard = card()
+        bandLockCard.addView(sectionTitle("اختيار نطاقات LTE المطلوبة"))
+        bandLockCard.addView(TextView(this).apply {
+            text = "يمكنك تحديد نطاق واحد أو أكثر لتجهيز اختيارك. هذه العلامات لا تُرسل إلى الراوتر ولا تغيّر الاتصال حالياً."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(6), 0, dp(8))
+        })
+        val selectedBandLabels = mutableListOf<String>()
+        val bandSelectionStatus = TextView(this).apply {
+            text = "لم يتم اختيار نطاق."
             textSize = 12f
             setTextColor(ink)
-            setPadding(0, dp(7), 0, dp(8))
-        })
-        val bandOptions = listOf(
-            "LTE B1", "LTE B3", "LTE B5", "LTE B7", "LTE B8",
-            "LTE B20", "LTE B28", "LTE B32", "LTE B38", "LTE B40",
-            "LTE B41", "LTE B42", "LTE B43",
-            "5G n1", "5G n3", "5G n5", "5G n7", "5G n8",
-            "5G n20", "5G n28", "5G n38", "5G n40", "5G n41",
-            "5G n77", "5G n78"
-        )
-        val selectedBandNames = mutableSetOf<String>()
-        val bandSelectionSummary = TextView(this).apply {
-            text = "النطاقات المحددة: لا يوجد"
-            textSize = 12f
-            setTextColor(blue)
-            setPadding(0, dp(8), 0, dp(8))
+            setPadding(0, dp(7), 0, dp(5))
         }
-        bandOptions.forEach { bandName ->
-            bandLock.addView(CheckBox(this).apply {
-                text = bandName
+        val bandOptions = listOf(
+            "B1 — LTE 2100 MHz (BandInfo الخام 300)" to "B1",
+            "B3 — LTE 1800 MHz (BandInfo الخام 1750)" to "B3",
+            "B41 — LTE 2500 MHz TDD (BandInfo الخام 40540)" to "B41"
+        )
+        bandOptions.forEach { (label, band) ->
+            bandLockCard.addView(CheckBox(this).apply {
+                text = label
                 textSize = 13f
                 setTextColor(ink)
+                setPadding(0, dp(5), 0, dp(5))
                 setOnCheckedChangeListener { _, checked ->
-                    if (checked) selectedBandNames.add(bandName) else selectedBandNames.remove(bandName)
-                    bandSelectionSummary.text = "النطاقات المحددة: " +
-                        (selectedBandNames.sorted().joinToString("، ").ifBlank { "لا يوجد" })
+                    if (checked && band !in selectedBandLabels) selectedBandLabels.add(band)
+                    if (!checked) selectedBandLabels.remove(band)
+                    bandSelectionStatus.text = if (selectedBandLabels.isEmpty()) {
+                        "لم يتم اختيار نطاق."
+                    } else {
+                        "اختيارك المحلي: " + selectedBandLabels.joinToString(" + ")
+                    }
                 }
             })
         }
-        bandLock.addView(bandSelectionSummary)
-        val bandSupportStatus = TextView(this).apply {
-            text = "حالة الدعم: لم يتم الفحص. زر التطبيق معطّل."
-            textSize = 12f
-            setTextColor(Color.rgb(170, 90, 30))
-            setPadding(0, dp(6), 0, dp(8))
-        }
-        bandLock.addView(action("فحص حقول دعم قفل النطاق (قراءة فقط)") {
-            if (!routerSessionReady) {
-                bandSupportStatus.text = "سجّل الدخول أولاً من قسم الاتصال."
-                return@action
-            }
-            bandSupportStatus.text = "جارٍ فحص حقول LTE و5G المتداخلة (قراءة فقط)..."
-            scope.launch {
-                val probe = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val paths = listOf("/api/v1/cellular/interface", "/api/v1/cellular/interface_5g")
-                        val matches = mutableListOf<String>()
-                        val failures = mutableListOf<String>()
-                        // Read-only scan for band/CA fields plus non-sensitive modem identity metadata.
-                        // Deliberately excludes IMEI, IMSI, serial numbers, SIM identifiers, and credentials.
-                        val interesting = Regex("band|earfcn|arfcn|caactive|ca_info|scc|pcc|preferredaccess|bandrequested|frequency|freq|manufacturer|modem_model|module_model|radio_model|chipset|baseband|hardware_revision|modem_version|module_version|firmware_version")
-                        paths.forEach { path ->
-                            val (code, body) = get(path)
-                            if (code !in 200..299) failures.add(path + ": HTTP " + code)
-                            else {
-                                val root = JSONTokener(body).nextValue()
-                                fun scan(value: Any?, prefix: String, depth: Int) {
-                                    if (depth > 8 || matches.size >= 40) return
-                                    when (value) {
-                                        is JSONObject -> {
-                                            val iterator = value.keys()
-                                            while (iterator.hasNext() && matches.size < 40) {
-                                                val key = iterator.next()
-                                                val child = value.opt(key)
-                                                val childPath = if (prefix.isEmpty()) key else prefix + "." + key
-                                                if (interesting.containsMatchIn(key)) {
-                                                    when (child) {
-                                                        is JSONObject -> matches.add(path + " → " + childPath + ": [object]")
-                                                        is JSONArray -> matches.add(path + " → " + childPath + ": [array, " + child.length() + "]")
-                                                        null, JSONObject.NULL -> matches.add(path + " → " + childPath + ": null")
-                                                        else -> matches.add(path + " → " + childPath + ": " + child.toString().take(90))
-                                                    }
-                                                }
-                                                if (child is JSONObject || child is JSONArray) scan(child, childPath, depth + 1)
-                                            }
-                                        }
-                                        is JSONArray -> {
-                                            for (i in 0 until value.length()) {
-                                                if (matches.size >= 40) break
-                                                scan(value.opt(i), prefix + "[" + i + "]", depth + 1)
-                                            }
-                                        }
-                                    }
-                                }
-                                scan(root, "", 0)
-                            }
-                        }
-                        Triple(matches.distinct(), failures, paths.size)
-                    }
-                }
-                if (currentPage == "4G / 5G") {
-                    probe.onSuccess { (found, failures, checked) ->
-                        val report = buildString {
-                            append("اكتمل فحص " + checked + " واجهتين: LTE و5G.\n")
-                            append("يشمل الفحص حقول النطاق وCA وبيانات تعريف المودم غير الحساسة إن كانت متاحة.\n")
-                            if (found.isEmpty()) append("لم تظهر حقول متداخلة مرتبطة بالنطاق أو CA أو التردد أو تعريف وحدة المودم.\n")
-                            else {
-                                append("الحقول المطابقة (قراءة فقط):\n")
-                                found.forEach { append("• ").append(it).append('\n') }
-                            }
-                            if (failures.isNotEmpty()) {
-                                append("واجهات لم تُقرأ:\n")
-                                failures.forEach { append("• ").append(it).append('\n') }
-                            }
-                            append("ظهور حقل لا يثبت وجود أمر كتابة أو قفل. لم يُرسل أي تغيير، وزر التطبيق يبقى معطلاً.")
-                        }
-                        bandSupportStatus.text = report
-                    }.onFailure {
-                        bandSupportStatus.text = "تعذر فحص الحقول: " + (it.message ?: "خطأ غير معروف") + ". لم يُرسل أي أمر تغيير."
-                    }
-                }
-            }
-        })
-        bandLock.addView(bandSupportStatus)
-        bandLock.addView(Button(this).apply {
-            text = "تطبيق قفل النطاقات على الراوتر"
-            isAllCaps = false
+        bandLockCard.addView(bandSelectionStatus)
+        bandLockCard.addView(action("تطبيق قفل الترددات") {
+            bandSelectionStatus.text = "التطبيق متوقف: عُثر على BandRequested كمسار XPATH قديم، لكن ميزات Backup3gLTE وnetworkSettings معطلة في لقطة Firmware، ولم يثبت أنه يعمل على هذا الراوتر."
+        }.apply {
             isEnabled = false
-            alpha = 0.45f
+            alpha = 0.55f
         })
-        bandLock.addView(TextView(this).apply {
-            text = "زر التطبيق معطّل عمداً حتى يتم إثبات endpoint كتابة خاص بهذا المودم، مع قراءة القيمة بعد الحفظ وطريقة رجوع آمنة. اختيار النطاقات أعلاه محلي ولا يُحفظ على الراوتر."
+        bandLockCard.addView(TextView(this).apply {
+            text = "ترميز BandInfo لهذه الوحدة وفق تأكيدك: 300=B1 و1750=B3 و40540=B41. هذه قيم قراءة فقط وليست معاملات أوامر Quectel. عُثر في scripts.js على XPATH قديم باسم Device/Cellular/Interfaces/Interface[@uid=1]/BandRequested بخيارات أحادية 800/1800/2600/700/2100MHz ضمن مسار Backup3gLTE، لكن config.js يعطل backup3gLTE وenableBackup3gLTE وnetworkSettings. لا يوجد إثبات أنه متاح في Firmware الحالي، كما أن 2600MHz لا يعني B41."
             textSize = 11f
             setTextColor(muted)
-            setPadding(0, dp(5), 0, 0)
+            setPadding(0, dp(4), 0, dp(2))
         })
-        content.addView(bandLock)
+        content.addView(bandLockCard)
+
+        content.addView(infoCard(
+            "نتيجة تدقيق واجهة قفل النطاق",
+            "عُثر على BandRequested كمسار XPATH قديم في scripts.js ضمن وحدة Backup3gLTE، لكن ميزات backup3gLTE وenableBackup3gLTE وnetworkSettings معطلة في config.js. هذا ليس endpoint REST مثبتاً للراوتر الحالي ولا يدعم اختيار B1/B3/B41 المتعدد؛ network_mode وnetwork_search_mode إعدادان مختلفان. يبقى زر التطبيق معطلاً حتى يثبت مسار كتابة حيّ وقراءة رجوع."
+        ))
+
 
         val ca = card()
         ca.addView(sectionTitle("مركز تجميع الترددات LTE-A (CA)"))
@@ -959,18 +1214,48 @@ class MainActivity : Activity() {
             setTextColor(ink)
             setPadding(0, dp(8), 0, dp(8))
         })
-        ca.addView(statusLine("مراقبة CA", "قراءة حالة التجميع والخلايا الثانوية من بيانات المودم", true))
+        val caStatusView = statusLine("حالة CA", "غير محددة — بانتظار قراءة الراوتر", false)
+        ca.addView(caStatusView)
+        ca.addView(action("قراءة وضع الشبكة والبحث (قراءة فقط)") {
+            probeRouterApis(
+                "نتائج network_mode و network_search_mode",
+                listOf(
+                    "/api/v1/cellular/interface/network_mode",
+                    "/api/v1/cellular/interface/network_search_mode"
+                )
+            )
+        })
+        ca.addView(TextView(this).apply {
+            text = "هذا الفحص يعرض الاستجابتين ورمز HTTP فقط، ولا يغيّر وضع الشبكة أو إعدادات الراوتر."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(4), 0, dp(8))
+        })
         ca.addView(action("فحص تجميع الترددات والخلايا الثانوية") {
-            probeRouterApis("نتائج فحص CA وPCC وSCC", listOf(
-                "/api/v1/device/features",
-                "/api/v1/cellular/network_type",
-                "/api/v1/cellular/interface",
-                "/api/v1/cellular/interface/rssi",
-                "/api/v1/cellular/interface_5g",
-                "/api/v1/cellular/interface_5g/rssi",
-                        "/api/v1/cellular/provider",
-                        "/api/v1/cellular/session"
-            ))
+            probeRouterApis(
+                "نتائج فحص CA وPCC وSCC",
+                listOf(
+                    "/api/v1/device/features",
+                    "/api/v1/cellular/network_type",
+                    "/api/v1/cellular/interface",
+                    "/api/v1/cellular/interface/rssi",
+                    "/api/v1/cellular/interface_5g",
+                    "/api/v1/cellular/interface_5g/rssi",
+                    "/api/v1/cellular/interface/network_mode",
+                    "/api/v1/cellular/interface/network_search_mode",
+                    "/api/v1/cellular/provider",
+                    "/api/v1/cellular/session"
+                )
+            ) { responses ->
+                val summary = summarizeNetwork(responses)
+                val caLine = summary.lineSequence()
+                    .firstOrNull { it.startsWith("حالة دمج الترددات:") }
+                caStatusView.text = caLine ?: "حالة CA غير متاحة في الاستجابات الحالية"
+                caStatusView.setTextColor(
+                    if (caLine?.substringAfter(": ")?.startsWith("نشط (أكد الراوتر)") == true) Color.rgb(24, 130, 80)
+                    else Color.rgb(170, 90, 30)
+                )
+            }
         })
         ca.addView(TextView(this).apply {
             text = "تنبيه: أضفت مراقبة CA وقراءة الخلايا الثانوية. أما فرض دمج نطاقات محددة أو تشغيل CA يدوياً فلم أفعّله؛ لم يظهر في ملفات هذا البرنامج الثابت أمر REST موثق للكتابة في CaActive أو CAInfo. إرسال أمر تخميني قد يقطع اتصال الراوتر أو يغيّر إعداداته بلا نتيجة."
@@ -1026,7 +1311,7 @@ class MainActivity : Activity() {
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { runCatching {
                         val pair = get(path)
-                        if (pair.first !in 200..299) error("HTTP " + pair.first + ": " + pair.second.take(300))
+                        if (pair.first !in 200..299) error("HTTP " + pair.first + ": " + formatDiagnosticResponse(pair.second).take(300))
                         val root = JSONTokener(pair.second).nextValue()
                         val wireless = if (root is JSONArray) root.optJSONObject(0)?.optJSONObject("wireless") else (root as? JSONObject)?.optJSONObject("wireless")
                         if (wireless == null) error("استجابة الراوتر لا تحتوي على wireless")
@@ -1061,6 +1346,43 @@ class MainActivity : Activity() {
 
         renderBand("شبكة 2.4 GHz", "24", "/api/v1/wireless/24")
         renderBand("شبكة 5 GHz", "5", "/api/v1/wireless/5")
+
+        val statsPanel = card()
+        statsPanel.addView(sectionTitle("إحصاءات Wi-Fi"))
+        statsPanel.addView(TextView(this).apply {
+            text = "قراءة عدادات الواجهتين من الراوتر. تُخفى عناوين MAC وبيانات التعريف الحساسة من النتائج."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(4), 0, dp(8))
+        })
+        val statsResult = TextView(this).apply {
+            text = "لم تتم قراءة الإحصاءات بعد."
+            textSize = 12f
+            setTextColor(ink)
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        statsPanel.addView(action("قراءة إحصاءات 2.4 و5 GHz") {
+            if (!routerSessionReady) { statsResult.text = "سجّل الدخول أولاً."; return@action }
+            statsResult.text = "جارٍ قراءة الإحصاءات..."
+            scope.launch {
+                val report = withContext(Dispatchers.IO) {
+                    listOf(
+                        "2.4 GHz" to "/api/v1/wireless/24/stats",
+                        "5 GHz" to "/api/v1/wireless/5/stats"
+                    ).joinToString("\n\n") { (label, endpoint) ->
+                        runCatching {
+                            val (code, body) = get(endpoint)
+                            if (code !in 200..299) error("HTTP $code")
+                            "$label\n${formatDiagnosticResponse(body)}"
+                        }.getOrElse { "$label\nتعذرت القراءة: ${it.message ?: "خطأ غير معروف"}" }
+                    }
+                }
+                if (currentPage == "Wi-Fi") statsResult.text = report
+            }
+        })
+        statsPanel.addView(statsResult)
+        content.addView(statsPanel)
+
         // This is Wi-Fi client band steering (2.4/5 GHz), not LTE carrier aggregation.
         val steeringPanel = card()
         steeringPanel.addView(sectionTitle("توجيه أجهزة Wi-Fi بين 2.4 و5 GHz"))
@@ -1168,6 +1490,13 @@ class MainActivity : Activity() {
         apn.addView(fieldLabel("منفذ Proxy (اختياري)"))
         val apnProxyPort = input("Port", "").apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER }
         apn.addView(apnProxyPort)
+        val apnEnable = Switch(this).apply {
+            text = "تفعيل ملف APN بعد الإضافة"
+            isChecked = false
+            textSize = 13f
+            setTextColor(ink)
+        }
+        apn.addView(apnEnable)
         val apnResult = TextView(this).apply {
             text = "لم تتم قراءة ملفات APN بعد."
             textSize = 12f
@@ -1181,7 +1510,28 @@ class MainActivity : Activity() {
                 val report = withContext(Dispatchers.IO) { runCatching {
                     val (code, body) = get("/api/v1/cellular/access_point")
                     if (code !in 200..299) error("HTTP $code: ${formatDiagnosticResponse(body).take(400)}")
-                    formatDiagnosticResponse(body)
+                    val root = JSONTokener(body).nextValue()
+                    val first = if (root is JSONArray) root.optJSONObject(0) else root as? JSONObject
+                    val cellular = first?.optJSONObject("cellular") ?: first
+                        ?: error("استجابة APN غير معروفة")
+                    val profiles = cellular.optJSONArray("access_points")
+                        ?: error("لم تُرجع الواجهة قائمة access_points")
+                    if (profiles.length() == 0) "لا توجد ملفات APN في القائمة."
+                    else buildString {
+                        append("ملفات APN المقروءة: ${profiles.length()}\n")
+                        for (i in 0 until profiles.length()) {
+                            val profile = profiles.optJSONObject(i) ?: continue
+                            val label = profile.optString("apn").ifBlank { "APN بدون اسم" }
+                            val enabledRaw = profile.opt("enable")?.toString()?.lowercase().orEmpty()
+                            val enabled = enabledRaw in setOf("1", "true", "enabled", "active")
+                            val id = profile.optString("id").takeIf { it.isNotBlank() }
+                            append("• ").append(label)
+                            append(if (enabled) " — مفعّل" else " — غير مفعّل/غير محدد")
+                            if (id != null) append(" — ID: ").append(id)
+                            append('\n')
+                        }
+                        append("تم إخفاء اسم المستخدم وكلمة المرور وأي بيانات اعتماد من العرض.")
+                    }
                 } }
                 if (currentPage == "الإنترنت") apnResult.text =
                     report.getOrElse { "تعذرت قراءة APN: ${it.message}" }
@@ -1194,13 +1544,14 @@ class MainActivity : Activity() {
             val passValue = apnPass.text.toString()
             val proxyValue = apnProxy.text.toString().trim()
             val portValue = apnProxyPort.text.toString().trim().toIntOrNull() ?: 0
+            val desiredApnEnabled = apnEnable.isChecked
             if (nameValue.isBlank()) { apnResult.text = "أدخل اسم APN."; return@action }
             if (apnProxyPort.text.isNotBlank() && portValue !in 1..65535) {
                 apnResult.text = "منفذ Proxy يجب أن يكون بين 1 و65535."; return@action
             }
             android.app.AlertDialog.Builder(this)
                 .setTitle("تأكيد إضافة APN")
-                .setMessage("سيتم إضافة ملف APN باسم $nameValue. لن يتم تفعيل الملف تلقائياً.")
+                .setMessage("سيتم إضافة ملف APN باسم $nameValue بحالة ${if (desiredApnEnabled) "مفعّل" else "غير مفعّل"}.")
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("إضافة") { _, _ ->
                     apnResult.text = "جارٍ إضافة ملف APN..."
@@ -1209,7 +1560,7 @@ class MainActivity : Activity() {
                             val (code, body) = postForm(
                                 "/api/v1/cellular/access_point",
                                 mapOf(
-                                    "enable" to "true",
+                                    "enable" to desiredApnEnabled.toString(),
                                     "apn" to nameValue,
                                     "username" to userValue,
                                     "password" to passValue,
@@ -1224,11 +1575,16 @@ class MainActivity : Activity() {
                             val verifyFirst = if (verifyRoot is JSONArray) verifyRoot.optJSONObject(0) else verifyRoot as? JSONObject
                             val accessPoints = verifyFirst?.optJSONObject("cellular")?.optJSONArray("access_points")
                                 ?: error("تعذرت قراءة قائمة access_points بعد الإضافة")
-                            val found = (0 until accessPoints.length()).any { index ->
-                                accessPoints.optJSONObject(index)?.optString("apn", "")?.equals(nameValue, true) == true
+                            val savedProfile = (0 until accessPoints.length()).mapNotNull { index ->
+                                accessPoints.optJSONObject(index)
+                            }.firstOrNull { it.optString("apn", "").equals(nameValue, true) }
+                                ?: error("قبل الراوتر طلب الإضافة لكنه لم يُظهر ملف APN المطلوب عند إعادة القراءة.")
+                            val enabledRaw = savedProfile.opt("enable")?.toString()?.lowercase().orEmpty()
+                            val enabledNow = enabledRaw in setOf("1", "true", "enabled", "active")
+                            if (enabledNow != desiredApnEnabled) {
+                                error("ظهر ملف APN لكن حالة التفعيل المقروءة لا تطابق الاختيار. الحالة الخام: $enabledRaw")
                             }
-                            if (!found) error("قبل الراوتر طلب الإضافة لكنه لم يُظهر ملف APN المطلوب عند إعادة القراءة.")
-                            "تمت إضافة ملف APN والتحقق من ظهوره في القائمة. لم يتم تفعيله تلقائياً."
+                            "تمت إضافة ملف APN والتحقق من ظهوره وحالة تفعيله: ${if (enabledNow) "مفعّل" else "غير مفعّل"}."
                         }.getOrElse { "فشلت إضافة APN: ${it.message}" } }
                         if (currentPage == "الإنترنت") apnResult.text = message
                     }
@@ -1239,7 +1595,7 @@ class MainActivity : Activity() {
 
         val dns = card()
         dns.addView(sectionTitle("خوادم DNS — IPv4"))
-        dns.addView(TextView(this).apply { text = "قراءة وحفظ DNS عبر واجهة الراوتر الموثقة. غيّر الإعداد فقط إذا كنت تعرف عناوين الخوادم المطلوبة."; textSize = 12f; setTextColor(muted); setPadding(0, dp(6), 0, dp(8)) })
+        dns.addView(TextView(this).apply { text = "اقرأ إعداد DNS أولاً. لن يسمح التطبيق بمحاولة الحفظ قبل نجاح قراءة البنية الحالية من الراوتر، وسيعيد قراءتها للتحقق بعد الحفظ."; textSize = 12f; setTextColor(muted); setPadding(0, dp(6), 0, dp(8)) })
         val dnsEnabled = Switch(this).apply { text = "استخدام DNS يدوي"; setTextColor(ink); textSize = 14f }
         dns.addView(dnsEnabled)
         dns.addView(fieldLabel("DNS الأساسي IPv4"))
@@ -1248,6 +1604,7 @@ class MainActivity : Activity() {
         dns.addView(fieldLabel("DNS الثانوي IPv4"))
         val secondaryDns = input("مثال: 8.8.8.8", "")
         dns.addView(secondaryDns)
+        var dnsReadVerified = false
         val dnsResult = TextView(this).apply { text = "لم تتم قراءة الإعدادات بعد."; textSize = 12f; setTextColor(muted); setPadding(0, dp(8), 0, dp(6)) }
         dns.addView(action("قراءة DNS الحالي") {
             if (!routerSessionReady) { dnsResult.text = "سجّل الدخول أولاً من قسم الاتصال."; return@action }
@@ -1255,19 +1612,20 @@ class MainActivity : Activity() {
             scope.launch {
                 val outcome = withContext(Dispatchers.IO) { runCatching {
                     val pair = get("/api/v1/dns/ipv4")
-                    if (pair.first !in 200..299) error("HTTP " + pair.first + ": " + pair.second.take(300))
+                    if (pair.first !in 200..299) error("HTTP " + pair.first + ": " + formatDiagnosticResponse(pair.second).take(300))
                     val root = JSONTokener(pair.second).nextValue()
                     val first = if (root is JSONArray) root.optJSONObject(0) else root as? JSONObject
                     val staticDns = first?.optJSONObject("DNS")?.optJSONArray("static")?.optJSONObject(0) ?: error("DNS.static غير موجود")
                     val enabled = staticDns.optString("enable").equals("true", true) || staticDns.optString("enable") == "1"
                     Triple(enabled, staticDns.optString("primary", ""), staticDns.optString("secondary", ""))
                 } }
-                if (currentPage == "الإنترنت") outcome.onSuccess { v -> dnsEnabled.isChecked = v.first; primaryDns.setText(v.second); secondaryDns.setText(v.third); dnsResult.text = if (v.first) "DNS اليدوي مفعّل." else "DNS اليدوي متوقف؛ الراوتر يستخدم DNS المزود." }
-                    .onFailure { e -> dnsResult.text = "فشلت القراءة: " + (e.message ?: "خطأ") }
+                if (currentPage == "الإنترنت") outcome.onSuccess { v -> dnsReadVerified = true; dnsEnabled.isChecked = v.first; primaryDns.setText(v.second); secondaryDns.setText(v.third); dnsResult.text = if (v.first) "تمت قراءة DNS. الإعداد اليدوي مفعّل." else "تمت قراءة DNS. الإعداد اليدوي متوقف؛ الراوتر يستخدم DNS المزود." }
+                    .onFailure { e -> dnsReadVerified = false; dnsResult.text = "فشلت قراءة DNS؛ لم نتحقق من واجهة هذا الإصدار: " + (e.message ?: "خطأ") }
             }
         })
         dns.addView(action("حفظ DNS") {
             if (!routerSessionReady) { dnsResult.text = "سجّل الدخول أولاً."; return@action }
+            if (!dnsReadVerified) { dnsResult.text = "اقرأ إعداد DNS الحالي بنجاح أولاً. لن نرسل طلب حفظ قبل التحقق من واجهة الراوتر."; return@action }
             val p4 = primaryDns.text.toString().trim()
             val s4 = secondaryDns.text.toString().trim()
             val desiredEnabled = dnsEnabled.isChecked
@@ -1288,7 +1646,7 @@ class MainActivity : Activity() {
                                 payload["secondary"] = s4
                             }
                             val pair = putForm("/api/v1/dns/ipv4", payload)
-                            if (pair.first !in 200..299) error("رفض الراوتر الحفظ: HTTP " + pair.first + ": " + pair.second.take(300))
+                            if (pair.first !in 200..299) error("رفض الراوتر الحفظ: HTTP " + pair.first + ": " + formatDiagnosticResponse(pair.second).take(300))
                             val (verifyCode, verifyBody) = get("/api/v1/dns/ipv4")
                             if (verifyCode !in 200..299) error("قبل الراوتر الطلب لكن تعذرت قراءة التحقق: HTTP " + verifyCode)
                             val root = JSONTokener(verifyBody).nextValue()
@@ -1308,6 +1666,37 @@ class MainActivity : Activity() {
         })
         dns.addView(dnsResult)
         content.addView(dns)
+
+        val dns6 = card()
+        dns6.addView(sectionTitle("خوادم DNS — IPv6"))
+        dns6.addView(TextView(this).apply {
+            text = "واجهة IPv6 مسجلة في ملفات Sagemcom وتدعم GET وPUT في الواجهة الأصلية. أضيفت القراءة الآمنة أولاً؛ لم نفعّل الكتابة حتى نثبت بنية الحقول الخاصة بهذا البرنامج الثابت."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(6), 0, dp(8))
+        })
+        val dns6Result = TextView(this).apply {
+            text = "لم تتم قراءة DNS IPv6 بعد."
+            textSize = 12f
+            setTextColor(ink)
+            setPadding(0, dp(8), 0, dp(6))
+        }
+        dns6.addView(action("قراءة DNS IPv6") {
+            if (!routerSessionReady) { dns6Result.text = "سجّل الدخول أولاً."; return@action }
+            dns6Result.text = "جارٍ قراءة DNS IPv6..."
+            scope.launch {
+                val report = withContext(Dispatchers.IO) { runCatching {
+                    val (code, body) = get("/api/v1/dns/ipv6")
+                    if (code !in 200..299) error("HTTP $code: ${formatDiagnosticResponse(body).take(250)}")
+                    formatDiagnosticResponse(body)
+                } }
+                if (currentPage == "الإنترنت") dns6Result.text =
+                    report.getOrElse { "تعذرت قراءة DNS IPv6: ${it.message ?: "خطأ غير معروف"}" }
+            }
+        })
+        dns6.addView(dns6Result)
+        content.addView(dns6)
+
         val test = card()
         test.addView(sectionTitle("اختبار Ping للإنترنت"))
         test.addView(TextView(this).apply {
@@ -1369,7 +1758,8 @@ class MainActivity : Activity() {
     }
 
     private fun blockMacOnRouter(macInput: String, deviceName: String): String {
-        val mac = macInput.trim().uppercase()
+        val mac = MacAddress.normalizeUnicast(macInput)
+            ?: error("عنوان MAC غير صالح أو ليس عنوان جهاز unicast. أدخل عنواناً بصيغة AA:BB:CC:DD:EE:FF.")
         val before = readAclSnapshot()
         if (before.mode == 1) error("فلترة MAC تعمل حالياً بوضع WHITELIST (السماح للقائمة فقط). لم أغيّر الوضع حتى لا أعكس سياسة الوصول. غيّر الوضع يدوياً إلى DISABLED من لوحة الراوتر ثم أعد المحاولة.")
         if (before.mode != 0 && before.mode != -1) error("وضع ACL غير معروف (" + before.mode + ")؛ أوقفت العملية دون تغيير.")
@@ -1377,31 +1767,77 @@ class MainActivity : Activity() {
             .firstOrNull { it.optString("macaddress").equals(mac, ignoreCase = true) }
         if (existing == null) {
             val (addCode, addBody) = postForm("/api/v1/wireless/acl/rules", mapOf("enable" to "1", "device" to deviceName, "macaddress" to mac))
-            if (addCode !in 200..299) error("رفض الراوتر إضافة قاعدة MAC: HTTP $addCode: ${addBody.take(350)}")
+            if (addCode !in 200..299) error("رفض الراوتر إضافة قاعدة MAC: HTTP $addCode: ${formatDiagnosticResponse(addBody).take(350)}")
         }
         // Same BLACKLIST mapping used by the supplied router GUI.
         if (before.mode != -1) {
             val (modeCode, modeBody) = putForm("/api/v1/wireless/acl", mapOf("enable" to "-1"))
-            if (modeCode !in 200..299) error("تعذر تفعيل وضع الحظر: HTTP $modeCode: ${modeBody.take(300)}")
+            if (modeCode !in 200..299) error("تعذر تفعيل وضع الحظر: HTTP $modeCode: ${formatDiagnosticResponse(modeBody).take(300)}")
         }
         val after = readAclSnapshot()
-        val verified = (0 until after.rules.length()).mapNotNull { after.rules.optJSONObject(it) }.any { it.optString("macaddress").equals(mac, ignoreCase = true) }
+        val verified = (0 until after.rules.length()).mapNotNull { after.rules.optJSONObject(it) }
+            .any { it.optString("macaddress").equals(mac, ignoreCase = true) }
         if (!verified || after.mode != -1) error("لم يؤكد الراوتر قاعدة الحظر ووضع BLACKLIST عند إعادة القراءة. الوضع=${after.mode}، وجود MAC=$verified")
-        return "تم حفظ قاعدة ACL والتحقق من وجودها وتفعيل BLACKLIST للجهاز $mac. هذا يؤكد إعداد القاعدة فقط، ولا يثبت أن الراوتر منع مرور الإنترنت؛ يجب اختبار انقطاع Wi-Fi فعلياً."
+
+        // Verify the live Wi-Fi association tables after applying the rule.
+        // A missing entry is not proof that all Internet traffic is blocked.
+        fun containsMac(value: Any?, depth: Int = 0): Boolean {
+            if (depth > 7) return false
+            when (value) {
+                is JSONObject -> {
+                    val keys = value.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val child = value.opt(key)
+                        val normalizedKey = key.lowercase().replace(Regex("[^a-z0-9]"), "")
+                        if (normalizedKey in setOf("mac", "macaddress", "physaddress", "physicaladdress")) {
+                            val candidate = MacAddress.normalizeUnicast(child?.toString().orEmpty())
+                            if (candidate == mac) return true
+                        }
+                        if (containsMac(child, depth + 1)) return true
+                    }
+                }
+                is JSONArray -> for (i in 0 until value.length()) {
+                    if (containsMac(value.opt(i), depth + 1)) return true
+                }
+            }
+            return false
+        }
+        var associationReads = 0
+        var stillAssociated = false
+        for (attempt in 0 until 3) {
+            listOf("/api/v1/wireless/assoclist24", "/api/v1/wireless/assoclist5").forEach { endpoint ->
+                runCatching {
+                    val (associationCode, associationBody) = get(endpoint)
+                    if (associationCode !in 200..299) error("HTTP $associationCode")
+                    associationReads++
+                    val payload = JSONTokener(associationBody).nextValue()
+                    if (containsMac(payload)) stillAssociated = true
+                }
+            }
+            if (stillAssociated || associationReads > 0) break
+            if (attempt < 2) Thread.sleep(500)
+        }
+        val liveCheck = when {
+            stillAssociated -> "تحذير: الجهاز ما زال ظاهراً في قائمة ارتباط Wi-Fi بعد تطبيق الحظر."
+            associationReads > 0 -> "لم يظهر MAC في قوائم ارتباط Wi-Fi التي أمكن قراءتها بعد الحظر."
+            else -> "تعذر التحقق من قوائم الارتباط الحية بعد الحظر."
+        }
+        return "تم حفظ قاعدة ACL والتحقق من وجودها وتفعيل BLACKLIST للجهاز $mac. $liveCheck هذا لا يثبت وحده منع مرور الإنترنت؛ اختبر اتصال الجهاز فعلياً."
     }
 
     private fun removeMacRuleOnRouter(ruleId: String, mac: String): String {
         val before = readAclSnapshot()
         val encodedId = java.net.URLEncoder.encode(ruleId, "UTF-8")
         val (deleteCode, deleteBody) = deleteRequest("/api/v1/wireless/acl/rules/$encodedId")
-        if (deleteCode !in 200..299) error("رفض الراوتر حذف القاعدة: HTTP $deleteCode: ${deleteBody.take(300)}")
+        if (deleteCode !in 200..299) error("رفض الراوتر حذف القاعدة: HTTP $deleteCode: ${formatDiagnosticResponse(deleteBody).take(300)}")
         var after = readAclSnapshot()
         val remains = (0 until after.rules.length()).mapNotNull { after.rules.optJSONObject(it) }.any { it.optString("id") == ruleId || it.optString("macaddress").equals(mac, ignoreCase = true) }
         if (remains) error("أعاد الراوتر نجاح الحذف لكن القاعدة ما زالت ظاهرة عند إعادة القراءة.")
         // Avoid leaving an empty BLACKLIST active, which could disconnect every Wi-Fi client.
         if ((before.mode == -1 || before.mode == 1) && after.rules.length() == 0) {
             val (modeCode, modeBody) = putForm("/api/v1/wireless/acl", mapOf("enable" to "0"))
-            if (modeCode !in 200..299) error("حُذفت آخر قاعدة، لكن تعذر تعطيل ACL الفارغة: HTTP $modeCode: ${modeBody.take(250)}")
+            if (modeCode !in 200..299) error("حُذفت آخر قاعدة، لكن تعذر تعطيل ACL الفارغة: HTTP $modeCode: ${formatDiagnosticResponse(modeBody).take(250)}")
             after = readAclSnapshot()
             if (after.mode != 0) error("حُذفت آخر قاعدة، لكن الراوتر لم يؤكد تعطيل ACL الفارغة.")
             return "تم حذف $mac وتعطيل فلترة MAC لأن القائمة أصبحت فارغة، لتجنب منع جميع أجهزة Wi-Fi."
@@ -1526,13 +1962,13 @@ class MainActivity : Activity() {
 
         val access = card()
         access.addView(sectionTitle("حماية لوحة الإدارة"))
-        access.addView(fieldLabel("اسم مستخدم الإدارة"))
-        access.addView(input("admin", "admin"))
-        access.addView(fieldLabel("كلمة مرور الإدارة الجديدة"))
-        access.addView(input("كلمة مرور جديدة", "", true))
-        access.addView(fieldLabel("تأكيد كلمة المرور"))
-        access.addView(input("أعد إدخال كلمة المرور", "", true))
-        access.addView(statusLine("تغيير بيانات الإدارة", "غير مفعّل لتجنب تغيير غير قابل للاسترجاع", false))
+        access.addView(TextView(this).apply {
+            text = "تغيير اسم المستخدم أو كلمة مرور الإدارة غير مفعّل في هذا الإصدار؛ لم نثبت مسار REST آمنًا ومدعومًا لتحديث بيانات الحساب والتحقق منها. أزلنا حقول الإدخال الشكلية حتى لا توحي بأنها تحفظ التغيير."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(8), 0, dp(6))
+        })
+        access.addView(statusLine("تغيير بيانات الإدارة", "غير متاح — استخدم لوحة الراوتر الرسمية", false))
         content.addView(access)
 
         val firewall = card()
@@ -1542,6 +1978,92 @@ class MainActivity : Activity() {
         firewall.addView(statusLine("WPS", "تحتاج API موثقاً", false))
         firewall.addView(statusLine("العزل بين الأجهزة", "تحتاج API موثقاً", false))
         content.addView(firewall)
+    }
+
+    private fun modemCommandLabPage() {
+        content.addView(sectionTitle("مختبر أوامر Quectel RG501Q"))
+        val warning = card()
+        warning.addView(TextView(this).apply {
+            text = "وضع تجريبي آمن — هذه أمثلة للمراجعة والنسخ فقط. التطبيق لا يرسل أوامر AT إلى الراوتر، لأن مسار AT بين مودم RG501Q ومعالج Sagemcom لم يُثبت بعد."
+            textSize = 13f
+            setTextColor(Color.rgb(145, 74, 18))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = shape(Color.rgb(255, 244, 224), 14)
+        })
+        warning.addView(statusLine("واجهة AT", "غير مثبتة على هذا البرنامج الثابت", false))
+        warning.addView(statusLine("إرسال الأوامر", "معطّل — لا يوجد اتصال AT موثوق", false))
+        content.addView(warning)
+
+        fun commandCard(title: String, command: String, note: String, copyAllowed: Boolean) {
+            val panel = card()
+            panel.addView(sectionTitle(title))
+            panel.addView(TextView(this).apply {
+                text = command
+                textSize = 14f
+                typeface = Typeface.MONOSPACE
+                setTextColor(ink)
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = shape(pale, 10)
+            })
+            panel.addView(TextView(this).apply {
+                text = note
+                textSize = 12f
+                setTextColor(muted)
+                setPadding(0, dp(7), 0, dp(5))
+            })
+            val copy = action(if (copyAllowed) "نسخ المثال" else "غير قابل للنسخ — أمر تغييري") {
+                if (!copyAllowed) return@action
+                val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Quectel AT example", command))
+            }
+            copy.isEnabled = copyAllowed
+            panel.addView(copy)
+            content.addView(panel)
+        }
+
+        content.addView(sectionTitle("أمثلة قراءة — غير منفّذة"))
+        commandCard("اختبار استجابة AT", "AT", "أمر أساسي شائع، لكنه لن يعمل ما لم نحدد منفذ AT الصحيح أولاً.", true)
+        commandCard("معلومات المودم", "ATI", "يعرض هوية الوحدة إذا كان الأمر مدعوماً في إصدار Firmware والمنفذ المختار.", true)
+        commandCard("إصدار البرنامج الثابت", "AT+CGMR", "قراءة إصدار المودم؛ لا يثبت وحده نوع واجهة الاتصال.", true)
+        commandCard("إصدار Firmware من Quectel", "AT+QGMR", "استعلام Quectel موثق في دليل سلسلة RG50xQ؛ دعم نسخة SAGM الخاصة بهذا الراوتر يحتاج تحققاً فعلياً.", true)
+        content.addView(sectionTitle("أوامر قياسية شائعة — قراءة فقط"))
+        commandCard("الشركة المصنّعة", "AT+CGMI", "استعلام هوية قياسي شائع ضمن مجموعة أوامر AT؛ يلزم منفذ AT صحيح وقد لا يدعمه هذا المسار.", true)
+        commandCard("طراز الوحدة", "AT+CGMM", "استعلام قياسي شائع عن طراز المودم؛ لا يُعد تأكيداً مستقلاً لهوية الوحدة إذا لم يرد الجهاز.", true)
+        commandCard("قوة الإشارة العامة", "AT+CSQ", "استعلام قياسي عن RSSI/BER بصيغة عامة؛ لا يعادل RSRP أو RSRQ أو SINR الخاصة بقياسات LTE/NR.", true)
+        commandCard("حالة التسجيل بالشبكة", "AT+CREG?", "استعلام حالة تسجيل شبكة الخلايا؛ لا يغيّر إعدادات التسجيل.", true)
+        commandCard("المشغل الحالي", "AT+COPS?", "استعلام عن المشغل وتقنية الوصول إن أعادها الجهاز؛ لا ينفّذ بحثاً أو تغييراً للمشغل.", true)
+        commandCard("ملفات سياق البيانات", "AT+CGDCONT?", "قراءة تعريفات PDP/APN فقط؛ تجنّب مشاركة الاستجابة علناً لأنها قد تكشف إعدادات اتصال خاصة.", true)
+        commandCard("معلومات الشبكة", "AT+QNWINFO", "أمر Quectel شائع لقراءة تقنية الراديو والنطاق؛ دعم الصيغة يعتمد على Firmware.", true)
+        commandCard("قراءة RSRP", "AT+QRSRP", "استعلام Quectel لقياس RSRP موثق في دليل RG50xQ/RM5xxQ؛ قد تختلف الاستجابة حسب وضع الشبكة والبرنامج الثابت.", true)
+        commandCard("قراءة RSRQ", "AT+QRSRQ", "استعلام Quectel لقياس RSRQ؛ قراءة فقط، والدعم الفعلي على Firmware الراوتر غير مختبر.", true)
+        commandCard("قراءة SINR", "AT+QSINR", "استعلام Quectel لقياس SINR؛ قراءة فقط، وقد تتوفر حقول مختلفة بحسب تقنية الاتصال.", true)
+        commandCard("حالة 5G EN-DC", "AT+QENDC", "استعلام عن حالة EN-DC/NSA؛ لا يثبت وحده وجود جلسة بيانات 5G نشطة.", true)
+        commandCard("سياسة النطاقات الحالية", "AT+QNWPREFCFG=\"policy_band\"", "استعلام قراءة عن نطاقات سياسة المشغل LTE وNR؛ لا يغير الإعدادات.", true)
+        commandCard("قدرات النطاقات", "AT+QNWPREFCFG=\"ue_capability_band\"", "استعلام قراءة عن النطاقات التي يعلن المودم قدرته عليها؛ لا يعني أن الشبكة توفرها.", true)
+        commandCard("خلية الخدمة", "AT+QENG=\"servingcell\"", "قد يعرض معلومات LTE/NR والخلية؛ صيغة الاستجابة والحقول تختلف حسب إصدار المودم.", true)
+        commandCard("معلومات تجميع الحوامل", "AT+QCAINFO", "للقراءة فقط عند دعمه؛ لا نعتبره دليلاً على CA إلا إذا أعاد بيانات حوامل ثانوية فعلية.", true)
+
+        content.addView(sectionTitle("أوامر تغيير النطاق — محجوبة"))
+        commandCard("تغيير نطاقات LTE — محجوب", "AT+QNWPREFCFG=\"lte_band\",<B1:B2:...>", "تمت مطابقة اسم الأمر مع دليل Quectel: QNWPREFCFG. هذا أمر كتابة يطبق الإعداد فوراً ويحفظه تلقائياً؛ بقي محجوباً حتى إثبات منفذ AT ونسخة SAGM والقيم المدعومة وخطة استرجاع.", false)
+        commandCard("تغيير نطاقات 5G NSA — محجوب", "AT+QNWPREFCFG=\"nsa_nr5g_band\",<Nxx:...>", "خاص بنطاقات NR في وضع NSA. أمر تغييري فوري وفق الدليل، ولا يمكن تنفيذه بأمان قبل التحقق من Firmware والاتصال الفعلي.", false)
+        commandCard("تغيير نطاقات 5G SA — محجوب", "AT+QNWPREFCFG=\"nr5g_band\",<Nxx:...>", "خاص بنطاقات NR في وضع SA. أمر تغييري فوري وفق الدليل، ولا يمكن تنفيذه بأمان قبل التحقق من Firmware والاتصال الفعلي.", false)
+
+        val footer = card()
+        footer.addView(sectionTitle("ما يلزم قبل تفعيل التنفيذ"))
+        listOf(
+            "تحديد منفذ AT الذي يمرره الراوتر فعلياً إلى المعالج.",
+            "قراءة إصدار Firmware الدقيق وتأكيد مجموعة الأوامر المدعومة.",
+            "اختبار أوامر القراءة فقط وتسجيل استجاباتها دون أسرار.",
+            "توثيق القيم الحالية والنسخ الاحتياطي وخطة استرجاع قبل أي تغيير."
+        ).forEachIndexed { index, item ->
+            footer.addView(TextView(this).apply {
+                text = "${index + 1}. $item"
+                textSize = 12f
+                setTextColor(ink)
+                setPadding(0, dp(5), 0, dp(5))
+            })
+        }
+        content.addView(footer)
     }
 
     private fun systemPage() {
@@ -1626,10 +2148,22 @@ class MainActivity : Activity() {
             setTextColor(muted)
             setPadding(0, dp(6), 0, dp(10))
         })
-        val savedHost = if (::host.isInitialized) host.text.toString() else "http://192.168.1.1"
+        // Remember only the router address. Never persist the username, password,
+        // authentication cookies, or other router credentials.
+        val rememberedHost = getSharedPreferences("router_connection", MODE_PRIVATE)
+            .getString("host", "http://192.168.1.1").orEmpty()
+        val savedHost = if (::host.isInitialized) host.text.toString() else rememberedHost
         val savedUsername = if (::username.isInitialized) username.text.toString() else "admin"
         val savedPassword = if (::password.isInitialized) password.text.toString() else ""
         host = input("عنوان الراوتر", savedHost)
+        host.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                getSharedPreferences("router_connection", MODE_PRIVATE).edit()
+                    .putString("host", s?.toString()?.trim().orEmpty()).apply()
+            }
+        })
         username = input("اسم المستخدم", savedUsername)
         password = input("كلمة المرور", savedPassword, true)
         settings.addView(host)
@@ -1718,6 +2252,7 @@ class MainActivity : Activity() {
                 loginInProgress.set(false)
             }
             if (currentPage == "الاتصال") connectionResult?.text = result
+            updateRouterStatusTag()
             statusTextSafe(result)
         }
     }
@@ -1756,10 +2291,22 @@ class MainActivity : Activity() {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val (code, body) = get("/api/v1/authenticated")
-                    "فحص المصادقة\nHTTP " + code + "\n" + body
-                }.getOrElse { "تعذر الاتصال: " + it.message }
+                    // The authentication endpoint is used only as a reachability/auth
+                    // signal. Never print its raw response into the UI or diagnostic log.
+                    val (code, _) = get("/api/v1/authenticated")
+                    when (code) {
+                        in 200..299 -> if (routerSessionReady) {
+                            "الراوتر متصل. جلسة الإدارة موثقة حالياً (HTTP $code)."
+                        } else {
+                            "الراوتر يستجيب (HTTP $code)، لكن التطبيق لم يثبت جلسة إدارة. سجّل الدخول يدوياً قبل استخدام أوامر الإدارة."
+                        }
+                        401 -> "الراوتر متصل، لكن الجلسة غير مصادق عليها (HTTP 401). سجّل الدخول من قسم الاتصال."
+                        429 -> "الراوتر متصل، لكنه يقيّد الطلبات مؤقتاً (HTTP 429). أوقف المحاولات وانتظر."
+                        else -> "وصل التطبيق إلى الراوتر، لكن فحص المصادقة أعاد HTTP $code."
+                    }
+                }.getOrElse { "تعذر الاتصال بالراوتر: " + (it.message ?: "خطأ شبكة غير معروف") }
             }
+            updateRouterStatusTag()
             statusTextSafe(result)
             if (currentPage == "الرئيسية" && ::statusText.isInitialized) statusText.text = result
             if (currentPage == "الاتصال") connectionResult?.text = result
@@ -1792,15 +2339,18 @@ class MainActivity : Activity() {
                         "interface" to "WAN"
                     )
                     val (configCode, configBody) = putForm("/api/v1/internet_utilities/ping_config", config)
+                    if (configCode == 404) {
+                        throw IllegalStateException("ميزة Ping غير متاحة عبر واجهة هذا الـFirmware (HTTP 404). لم يبدأ الاختبار ولم يغيّر التطبيق إعدادات.")
+                    }
                     if (configCode !in 200..299) {
-                        throw IllegalStateException("رفض إعداد Ping: HTTP $configCode - " + configBody.take(400))
+                        throw IllegalStateException("رفض إعداد Ping: HTTP $configCode - " + formatDiagnosticResponse(configBody).take(400))
                     }
                     val (startCode, startBody) = putForm(
                         "/api/v1/internet_utilities/ping",
                         mapOf("requested" to "true")
                     )
                     if (startCode !in 200..299) {
-                        throw IllegalStateException("تعذر بدء Ping: HTTP $startCode - " + startBody.take(400))
+                        throw IllegalStateException("تعذر بدء Ping: HTTP $startCode - " + formatDiagnosticResponse(startBody).take(400))
                     }
                     var lastBody = ""
                     repeat(60) {
@@ -1817,7 +2367,25 @@ class MainActivity : Activity() {
                         }
                         val state = first?.optString("diagnosticsState", "").orEmpty()
                         if (state.equals("completed", true) || state.equals("complete", true)) {
-                            return@runCatching formatResponse(body)
+                            val successCount = first?.optInt("successCount", -1) ?: -1
+                            val failureCount = first?.optInt("failureCount", -1) ?: -1
+                            val total = successCount + failureCount
+                            val loss = if (successCount >= 0 && failureCount >= 0 && total > 0) {
+                                "%.1f".format(failureCount * 100.0 / total)
+                            } else null
+                            fun metric(name: String): String? =
+                                first?.opt(name)?.toString()?.takeIf {
+                                    it.isNotBlank() && it != "null" && it != "0.0/0.0"
+                                }
+                            val lines = mutableListOf("نتيجة Ping إلى $target")
+                            if (successCount >= 0) lines += "الردود الناجحة: $successCount"
+                            if (failureCount >= 0) lines += "الردود الفاشلة: $failureCount"
+                            if (loss != null) lines += "فقدان الحزم: $loss%"
+                            metric("minimumResponseTime")?.let { lines += "أقل زمن استجابة: $it ms" }
+                            metric("averageResponseTime")?.let { lines += "متوسط زمن الاستجابة: $it ms" }
+                            metric("maximumResponseTime")?.let { lines += "أعلى زمن استجابة: $it ms" }
+                            if (lines.size == 1) lines += formatResponse(body)
+                            return@runCatching lines.joinToString("\n")
                         }
                         if (state.contains("error", true) || state.contains("cancel", true)) {
                             throw IllegalStateException("انتهى اختبار Ping بحالة $state: " + formatResponse(body).take(700))
@@ -1856,15 +2424,18 @@ class MainActivity : Activity() {
                         "interface" to "WAN"
                     )
                     val (configCode, configBody) = putForm("/api/v1/internet_utilities/traceroute_config", config)
+                    if (configCode == 404) {
+                        throw IllegalStateException("ميزة Traceroute غير متاحة عبر واجهة هذا الـFirmware (HTTP 404). لم يبدأ الاختبار ولم يغيّر التطبيق إعدادات.")
+                    }
                     if (configCode !in 200..299) {
-                        throw IllegalStateException("رفض إعداد Traceroute: HTTP $configCode - " + configBody.take(400))
+                        throw IllegalStateException("رفض إعداد Traceroute: HTTP $configCode - " + formatDiagnosticResponse(configBody).take(400))
                     }
                     val (startCode, startBody) = putForm(
                         "/api/v1/internet_utilities/traceroute",
                         mapOf("requested" to "true")
                     )
                     if (startCode !in 200..299) {
-                        throw IllegalStateException("تعذر بدء Traceroute: HTTP $startCode - " + startBody.take(400))
+                        throw IllegalStateException("تعذر بدء Traceroute: HTTP $startCode - " + formatDiagnosticResponse(startBody).take(400))
                     }
                     var lastBody = ""
                     repeat(60) {
@@ -1916,9 +2487,13 @@ class MainActivity : Activity() {
                 repeat(4) {
                     try {
                         val start = System.nanoTime()
-                        get("/api/v1/authenticated")
+                        val (code, _) = get("/api/v1/authenticated")
                         val elapsed = (System.nanoTime() - start) / 1_000_000
-                        samples.add(elapsed)
+                        if (code !in 200..299) {
+                            errors.add("HTTP $code")
+                        } else {
+                            samples.add(elapsed)
+                        }
                     } catch (e: Exception) {
                         errors.add(e.message ?: "تعذر الاتصال")
                     }
@@ -1941,39 +2516,78 @@ class MainActivity : Activity() {
     }
 
     // Safe, read-only endpoint checks. These requests never modify router settings.
-    private fun probeRouterApis(title: String, paths: List<String>) {
+    private fun probeRouterApis(
+        title: String,
+        paths: List<String>,
+        onComplete: ((Map<String, Pair<Int, String>>) -> Unit)? = null
+    ) {
         if (!routerSessionReady) {
             val notice = infoCard(title, "سجّل الدخول إلى الراوتر أولاً من قسم الاتصال. لم تُرسل أي طلبات إلى الواجهات المحمية.")
             content.addView(notice)
             return
         }
         val output = TextView(this).apply {
-            text = "جارٍ فحص واجهات القراءة فقط..."
-            textSize = 12f
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            visibility = View.GONE
+        }
+        val detailsButton = Button(this).apply {
+            text = "عرض التفاصيل التقنية"
+            isAllCaps = false
+            visibility = View.GONE
+        }
+        val summary = TextView(this).apply {
+            text = "جارٍ فحص الراوتر..."
+            textSize = 13f
             setTextColor(ink)
-            setPadding(dp(10), dp(12), dp(10), dp(12))
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        detailsButton.setOnClickListener {
+            val show = output.visibility != View.VISIBLE
+            output.visibility = if (show) View.VISIBLE else View.GONE
+            detailsButton.text = if (show) "إخفاء التفاصيل التقنية" else "عرض التفاصيل التقنية"
         }
         val panel = card().apply {
             addView(sectionTitle(title))
+            addView(summary)
+            addView(detailsButton)
             addView(output)
         }
         content.addView(panel)
         scope.launch {
-            val report = withContext(Dispatchers.IO) {
-                buildString {
-                    paths.forEach { path ->
-                        append("\n--- ").append(path).append(" ---\n")
-                        try {
-                            val (code, body) = get(path)
-                            append("HTTP ").append(code).append("\n")
-                            append(formatDiagnosticResponse(body).take(1400)).append("\n")
-                        } catch (error: Exception) {
-                            append("خطأ اتصال: ").append(error.message).append("\n")
-                        }
+            val results = withContext(Dispatchers.IO) {
+                paths.map { path ->
+                    path to runCatching { get(path) }
+                }
+            }
+            val report = buildString {
+                results.forEach { (path, result) ->
+                    append("\n--- ").append(path).append(" ---\n")
+                    result.onSuccess { (code, body) ->
+                        append("HTTP ").append(code).append("\n")
+                        append(formatDiagnosticResponse(body).take(1400)).append("\n")
+                    }.onFailure { error ->
+                        append("خطأ اتصال: ").append(error.message ?: "غير معروف").append("\n")
                     }
                 }
             }
+            val responseMap = linkedMapOf<String, Pair<Int, String>>().apply {
+                results.forEach { (path, result) ->
+                    put(path, result.getOrElse { -1 to (it.message ?: "تعذر الاتصال") })
+                }
+            }
+            onComplete?.invoke(responseMap)
+            val successful = results.count { (_, result) -> result.getOrNull()?.first in 200..299 }
+            summary.text = if (successful == results.size) {
+                "اكتمل الفحص بنجاح."
+            } else if (successful > 0) {
+                "اكتمل الفحص جزئياً. بعض المعلومات غير متاحة حالياً."
+            } else {
+                "تعذر الحصول على البيانات. تحقق من اتصال الراوتر."
+            }
             output.text = report
+            detailsButton.visibility = View.VISIBLE
         }
     }
 
@@ -2021,7 +2635,9 @@ class MainActivity : Activity() {
                 "passphrase", "token", "secret", "privatekey", "private_key",
                 "authorization", "cookie", "csrf", "sessionid", "session_id",
                 "wifi_key", "wifikey", "adminpassword", "admin_password",
-                "macaddress", "bssid", "ssid", "username",
+                "mac", "macaddress", "hwaddr", "bssid", "ssid",
+                "stationmac", "hostmac", "clientmac", "deviceid", "clientid",
+                "uuid", "subscriberid", "phonenumber", "username",
                 "pin", "puk"
             )
             fun walk(item: Any?, prefix: String, depth: Int) {
@@ -2092,6 +2708,29 @@ class MainActivity : Activity() {
             (70596..70645) to "B88", (70646..70655) to "B103", (70656..70705) to "B106"
         )
         return ranges.firstOrNull { channel in it.first }?.second
+    }
+
+    private fun friendlyNetworkSummary(details: String): String {
+        val lines = details.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        fun value(prefix: String): String? = lines.firstOrNull { it.startsWith("$prefix:") }
+            ?.substringAfter(":")?.trim()?.takeIf { it.isNotBlank() }
+        val output = mutableListOf<String>()
+        output += "تم تحديث قراءة الشبكة من الراوتر."
+        value("نوع الشبكة")?.let { output += "نوع الاتصال: $it" }
+        value("النطاق وفق ترميز هذا الراوتر المؤكد")?.let { output += "النطاق الحالي: $it" }
+        value("RSRP")?.let { output += "قوة الإشارة: $it" }
+        value("RSRQ")?.let { output += "جودة الإشارة: $it" }
+        value("SINR")?.let { output += "وضوح الإشارة: $it" }
+        value("تقييم تقريبي لجودة LTE")?.let { output += it }
+        value("حالة دمج الترددات")?.let { output += "دمج الترددات: $it" }
+        if (value("حالة دمج الترددات") == null) {
+            output += "دمج الترددات: لم يحدد الراوتر حالتها في هذه القراءة."
+        }
+        if (lines.any { it.contains("لم تُرجع واجهة NR / 5G") || it.contains("لم تُرجع اتصال NR / 5G فعالاً") }) {
+            output += "5G: لا توجد قراءة اتصال فعّال حالياً."
+        }
+        if (output.size == 1) output += "لا تتوفر قراءات كافية حالياً؛ حدّث البيانات بعد التأكد من تسجيل الدخول."
+        return output.joinToString("\n")
     }
 
     private fun summarizeNetwork(responses: Map<String, Pair<Int, String>>): String {
@@ -2195,7 +2834,48 @@ class MainActivity : Activity() {
 
         val providerContainer = firstObject(json("/api/v1/cellular/provider"))
         val providerRoot = providerContainer?.optJSONObject("cellular") ?: providerContainer
-        add(out, "مشغّل الشبكة", clean(providerRoot, "provider"))
+        // Keep the SIM provider confirmed by the owner separate from the raw
+        // operator label returned by the router; the latter may be a network
+        // database/roaming label and must not silently overwrite the SIM provider.
+        add(out, "شركة الشريحة (حسب تأكيد المستخدم)", "Asiacell")
+        add(out, "اسم مشغّل الشبكة كما أعاده الراوتر", clean(providerRoot, "provider"))
+
+        // Read only explicit network identifiers when this firmware exposes them.
+        // Do not infer MCC/MNC from the operator display name or from cell IDs.
+        val networkIdentitySources = listOf(providerRoot, network, lteInfo, lte)
+        fun firstNetworkIdentity(aliases: Set<String>): String? =
+            networkIdentitySources.firstNotNullOfOrNull { source ->
+                findScalar(source, aliases)
+            }
+        val mcc = firstNetworkIdentity(setOf("mcc", "mobilecountrycode"))
+        val mnc = firstNetworkIdentity(setOf("mnc", "mobilenetworkcode"))
+        val plmn = firstNetworkIdentity(setOf(
+            "plmn", "registeredplmn", "servingplmn", "operatorplmn",
+            "networkplmn", "operatornumeric", "networknumeric"
+        ))
+        add(out, "MCC الخام", mcc)
+        add(out, "MNC الخام", mnc)
+        add(out, "PLMN / رقم الشبكة الخام", plmn)
+        if (mcc == null && mnc == null && plmn == null) {
+            out.append("لم تُرجع الواجهات المقروءة MCC أو MNC أو PLMN؛ لا يمكن حسم سبب ظهور اسم Vodafone من هذه البيانات وحدها.\n")
+        }
+
+
+        // Identify the registered network from the explicit MCC/MNC pair only.
+        // 418-05 is assigned to Asiacell in Iraq; keep the raw provider label separate.
+        val normalizedMnc = mnc?.filter { it.isDigit() }?.padStart(2, '0')
+        val registeredNetwork = when {
+            mcc?.filter { it.isDigit() } == "418" && normalizedMnc == "05" -> "Asiacell (العراق)"
+            else -> null
+        }
+        add(out, "الشبكة المطابقة لرمز MCC/MNC", registeredNetwork)
+        val rawProvider = clean(providerRoot, "provider")
+        if (registeredNetwork != null && !rawProvider.isNullOrBlank() &&
+            !rawProvider.contains("asia", ignoreCase = true) &&
+            !rawProvider.contains("آسيا", ignoreCase = true)) {
+            out.append("تنبيه: اسم المشغّل النصي (").append(rawProvider)
+                .append(") لا يطابق تعريف MCC/MNC 418-05؛ اعتمد الرمز الصريح لتعريف الشبكة، واعتبر الاسم النصي حقلاً منفصلاً قد يكون تسمية Firmware أو قاعدة أسماء.\n")
+        }
 
         // Some firmware builds expose the cellular module identity in nested
         // interface metadata. Show only non-sensitive identification fields;
@@ -2252,12 +2932,66 @@ class MainActivity : Activity() {
             }
             appendSessionFields(sessionRoot, "", 0)
             if (shownSessionFields == 0) out.append("لم تُرجع الواجهة حقول جلسة قابلة للعرض.\n")
+            // Add readable usage only when an explicit data object exposes byte counters.
+            // Raw values remain above so the report preserves the router's original data.
+            fun findDataObject(value: Any?, depth: Int = 0): JSONObject? {
+                if (depth > 5) return null
+                when (value) {
+                    is JSONObject -> {
+                        val keys = value.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            val child = value.opt(key)
+                            if (normalizedKey(key) == "data" && child is JSONObject &&
+                                (child.has("received") || child.has("sent"))) return child
+                            findDataObject(child, depth + 1)?.let { return it }
+                        }
+                    }
+                    is JSONArray -> for (i in 0 until minOf(value.length(), 8)) {
+                        findDataObject(value.opt(i), depth + 1)?.let { return it }
+                    }
+                }
+                return null
+            }
+            fun appendGigabytes(label: String, raw: Any?) {
+                val bytes = raw?.toString()?.trim()?.toLongOrNull()
+                if (bytes != null && bytes >= 0L) {
+                    val gigabytes = bytes.toDouble() / 1_000_000_000.0
+                    out.append(label).append(": ")
+                        .append(String.format(java.util.Locale.US, "%.2f GB", gigabytes))
+                        .append(" (محسوبة من عداد البايت)\n")
+                }
+            }
+            findDataObject(sessionRoot)?.let { data ->
+                appendGigabytes("البيانات المستلمة تقريباً", data.opt("received"))
+                appendGigabytes("البيانات المرسلة تقريباً", data.opt("sent"))
+            }
+            val durationSeconds = findScalar(sessionRoot, setOf("duration", "sessionduration"))
+                ?.toLongOrNull()?.takeIf { it >= 0L }
+            if (durationSeconds != null) {
+                val days = durationSeconds / 86400
+                val hours = (durationSeconds % 86400) / 3600
+                val minutes = (durationSeconds % 3600) / 60
+                out.append("مدة الجلسة المقروءة: ")
+                    .append(days).append(" يوم، ")
+                    .append(hours).append(" ساعة، ")
+                    .append(minutes).append(" دقيقة\n")
+            }
         }
 
         out.append("\nبيانات LTE / 4G\n")
-        add(out, "حالة الواجهة", clean(lte, "status"))
-        add(out, "تفعيل الواجهة كما أرسله الراوتر", clean(lte, "enable"))
+        val lteStatus = clean(lte, "status")
+        val lteEnabled = clean(lte, "enable")
+        add(out, "حالة الواجهة", lteStatus)
+        add(out, "تفعيل الواجهة كما أرسله الراوتر", lteEnabled)
+        if (lteStatus.equals("Up", ignoreCase = true) &&
+            lteEnabled.equals("false", ignoreCase = true)) {
+            out.append("ملاحظة: الراوتر يعرض الحالة Up وحقل enable=false معاً؛ التطبيق يعرض القيمتين كما وردتا ولا يفسر enable=false وحده على أنه انقطاع، لأن دلالة الحقل تعتمد على Firmware.\n")
+        }
+        // The dedicated RSSI resources may return either an object or the
+        // common one-element REST array wrapper. Search both shapes safely.
         val lteRssi = clean(lte, "rssi")
+            ?: findScalar(json("/api/v1/cellular/interface/rssi"), setOf("rssi"))
         val lteRsrp = clean(lte, "rsrp")
         val lteRsrq = clean(lte, "rsrq")
         val lteSinr = clean(lteInfo, "sinr")
@@ -2272,13 +3006,23 @@ class MainActivity : Activity() {
             add(out, "نطاق LTE المحسوب من EARFCN الصريح", lteBandFromEarfcn(reportedEarfcn) ?: "خارج جدول النطاقات المضمّن")
         }
         add(out, "BandInfo الخام (غير مفكك)", clean(lteInfo, "bandinfo") ?: clean(lte, "bandinfo"))
+        val rawBandInfo = clean(lteInfo, "bandinfo") ?: clean(lte, "bandinfo")
+        // Unit-specific mapping confirmed by this router's owner; do not generalize
+        // this raw firmware encoding to other Sagemcom models or firmware builds.
+        CellularDiagnosticRules.localBandInfo(rawBandInfo)?.let {
+            add(out, "النطاق وفق ترميز هذا الراوتر", it)
+        }
         add(out, "عرض الرفع الخام (الوحدة غير مؤكدة)", clean(lteInfo, "ui_bandwidth"))
         add(out, "عرض التنزيل الخام (الوحدة غير مؤكدة)", clean(lteInfo, "di_bandwidth"))
         add(out, "معرّف الخلية", clean(lteInfo, "gci"))
         val rsrpValue = lteRsrp?.toDoubleOrNull()
         val sinrValue = lteSinr?.toDoubleOrNull()
+        val rsrqValue = lteRsrq?.toDoubleOrNull()
         if (rsrpValue != null || sinrValue != null) {
             val quality = when {
+                rsrqValue != null && rsrqValue <= -15 && sinrValue != null && sinrValue >= 13 &&
+                    (rsrpValue == null || rsrpValue >= -100) ->
+                    "قوة الإشارة وSINR جيدان، لكن جودة القناة متأثرة نسبياً (RSRQ منخفض)"
                 sinrValue != null && sinrValue >= 20 && (rsrpValue == null || rsrpValue >= -90) -> "ممتازة"
                 sinrValue != null && sinrValue >= 13 && (rsrpValue == null || rsrpValue >= -100) -> "جيدة جداً"
                 sinrValue != null && sinrValue >= 5 -> "جيدة"
@@ -2305,11 +3049,18 @@ class MainActivity : Activity() {
             if (!nrActive) {
                 out.append("لم تُرجع الواجهة اتصال NR / 5G فعالاً في هذه القراءة. القيم الافتراضية مثل -140 dBm لا تثبت وجود تغطية أو عطل؛ قد تكون الخدمة غير متاحة في المنطقة حالياً.\n")
             } else {
-                add(out, "RSSI", clean(nr, "rssi"), " dBm")
+                val nrRssi = clean(nr, "rssi")
+                    ?: findScalar(json("/api/v1/cellular/interface_5g/rssi"), setOf("rssi"))
+                add(out, "حالة واجهة NR كما أعادها الراوتر", clean(nr, "status"))
+                add(out, "تفعيل واجهة NR كما أعاده الراوتر", clean(nr, "enable"))
+                add(out, "RSSI", nrRssi, " dBm")
                 add(out, "RSRP", nrRsrp, " dBm")
                 add(out, "RSRQ", clean(nr, "rsrq"), " dB")
                 add(out, "SINR", clean(nrInfo, "sinr"), " dB")
                 add(out, "PCI", nrPci)
+                add(out, "NR-ARFCN الخام", findScalar(nr, setOf("nrarfcn", "arfcn", "downlinkarfcn")))
+                add(out, "NR Cell ID الخام", findScalar(nr, setOf("nci", "nrcellid", "cellid", "gci")))
+                add(out, "NR TAC الخام", findScalar(nr, setOf("tac", "trackingareacode")))
                 add(out, "BandInfo الخام", nrBand)
             }
         }
@@ -2324,15 +3075,7 @@ class MainActivity : Activity() {
 
         // Only explicit modem values can confirm the CA state.
         // SCC details alone are evidence, but do not replace CaActive.
-        val caState = when (ca?.trim()?.lowercase()) {
-            "1", "true", "yes", "on", "enabled", "active" -> "نشط (أكد الراوتر)"
-            "0", "false", "no", "off", "disabled", "inactive" -> "غير نشط (أكد الراوتر)"
-            else -> when {
-                !scc1.isNullOrBlank() || !scc2.isNullOrBlank() ->
-                    "بيانات SCC موجودة، لكن حالة CA الصريحة غير متوفرة"
-                else -> "غير معروف — Firmware لم يرجع حقول CA"
-            }
-        }
+        val caState = CellularDiagnosticRules.caState(ca, scc1, scc2)
         add(out, "حالة دمج الترددات", caState)
         add(out, "قيمة CaActive الخام", ca)
         add(out, "الحامل الثانوي SCC1", scc1)
@@ -2342,15 +3085,28 @@ class MainActivity : Activity() {
         if (ca == null && scc1 == null && scc2 == null) {
             out.append("لا تتوفر حالياً حقول CaActive أو SCC في استجابة REST؛ لا يمكن تأكيد تشغيل CA أو إيقافه، ولا يجوز استنتاجه من دعم 5G أو BandInfo الأساسي.\n")
         }
-        val rssiRoot = (json("/api/v1/cellular/interface/rssi") as? JSONObject)?.optJSONObject("cellular")
-        if (clean(lte, "rssi") == null) add(out, "RSSI من endpoint المنفصل", clean(rssiRoot, "rssi"), " dBm")
 
+        val discoveredCaFields = responses.entries
+            .filter { it.key.startsWith("/api/v1/cellular/") && it.value.first in 200..299 }
+            .flatMap { (path, pair) ->
+                runCatching {
+                    CellularDiagnosticRules.caEvidenceLines(JSONTokener(pair.second).nextValue(), path)
+                }.getOrDefault(emptyList())
+            }
+            .distinct()
+            .take(30)
+        out.append("\nفحص تلقائي لحقول CA/SCC الخام\n")
+        if (discoveredCaFields.isEmpty()) {
+            out.append("لم يُعثر على حقول CA/SCC إضافية في استجابات واجهات Cellular التي قرأها التطبيق. هذا لا يعني أن CA متوقف؛ قد تكون البيانات غير مكشوفة عبر REST.\n")
+        } else {
+            discoveredCaFields.forEach { out.append(it).append('\n') }
+        }
         val errors = responses.filterValues { it.first !in 200..299 }
         if (errors.isNotEmpty()) {
             out.append("\nواجهات لم تُقرأ بنجاح\n")
             errors.forEach { (path, pair) ->
                 out.append(path).append(": HTTP ").append(pair.first)
-                if (pair.second.isNotBlank()) out.append(" — ").append(pair.second.take(120))
+                if (pair.second.isNotBlank()) out.append(" — ").append(formatDiagnosticResponse(pair.second).take(120))
                 out.append('\n')
             }
         }
@@ -2365,26 +3121,50 @@ class MainActivity : Activity() {
     private fun base(): String =
         if (::host.isInitialized) host.text.toString().trim().trimEnd('/').ifBlank { "http://192.168.1.1" } else "http://192.168.1.1"
 
+    private fun updateRouterStatusTag() {
+        val tag = routerStatusTag ?: return
+        if (routerSessionReady) {
+            tag.text = "●  جلسة موثقة"
+            tag.setTextColor(Color.rgb(14, 126, 104))
+            tag.background = shape(Color.rgb(224, 247, 241), 18)
+        } else {
+            tag.text = "●  غير مسجل"
+            tag.setTextColor(muted)
+            tag.background = shape(Color.rgb(235, 240, 246), 18)
+        }
+    }
+
+    // A 401 means the in-memory router session is no longer authenticated.
+    // Clear stale cookies and force the UI to require a fresh, user-initiated login.
+    private fun trackAuth(result: Pair<Int, String>): Pair<Int, String> {
+        if (result.first == 401) {
+            routerSessionReady = false
+            synchronized(cookieStore) { cookieStore.clear() }
+            runOnUiThread { updateRouterStatusTag() }
+        }
+        return result
+    }
+
     // All router HTTP traffic passes through the local-only API proxy.
-    private fun get(path: String): Pair<Int, String> = routerProxy.get(path)
+    private fun get(path: String): Pair<Int, String> = trackAuth(routerProxy.get(path))
 
     private fun postForm(path: String, values: Map<String, String>): Pair<Int, String> =
-        routerProxy.postForm(path, values)
+        trackAuth(routerProxy.postForm(path, values))
 
     private fun putForm(path: String, values: Map<String, String>): Pair<Int, String> =
-        routerProxy.putForm(path, values)
+        trackAuth(routerProxy.putForm(path, values))
 
     private fun putJson(path: String, value: JSONObject): Pair<Int, String> =
-        routerProxy.putJson(path, value)
+        trackAuth(routerProxy.putJson(path, value))
 
     private fun deleteRequest(path: String): Pair<Int, String> =
-        routerProxy.delete(path)
+        trackAuth(routerProxy.delete(path))
 
     private fun clientPostJson(path: String, value: JSONObject): Pair<Int, String> =
-        routerProxy.postJson(path, value)
+        trackAuth(routerProxy.postJson(path, value))
 
     private fun postEmpty(path: String): Pair<Int, String> =
-        routerProxy.postEmpty(path)
+        trackAuth(routerProxy.postEmpty(path))
 
     private fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
